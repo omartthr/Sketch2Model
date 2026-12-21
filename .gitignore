@@ -1,0 +1,36 @@
+# Python / Virtual Environments
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Model caches, checkpoints, large datasets, experiment outputs
+.model_cache/
+checkpoints/
+data/raw/
+data/cubicasa5k/
+outputs/
+*.pt
+*.pth
+*.ckpt
+*.onnx
+*.zip
+*.tar.gz
+
+# Notebooks & IDE
+.ipynb_checkpoints/
+.vscode/
+.idea/
+.env
+
+# Web / Mobile build artifacts (future stages)
+node_modules/
+.next/
+dist/
+build/
+
+# OS files
+.DS_Store
+Thumbs.db
