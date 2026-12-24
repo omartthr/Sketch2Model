@@ -12,8 +12,8 @@
 | Proje Aşaması | Makalede Besleyeceği Bölüm(ler) | Durum |
 | :--- | :--- | :---: |
 | **Aşama 0:** Proje Tanımı, Literatür Çerçevesi, Mimari Sadeleştirme & Raporlama Altyapısı | 1. Giriş, 2. İlgili Çalışmalar, 3. Sistem & Yöntem Çerçevesi | Tamamlandı |
-| **Aşama 1:** OpenCV Ön İşleme + CubiCasa5K Baseline 2B Plan Tanıma & Vektörleştirme Motoru | 3. Yöntem (Görüntü Tanıma & Vektörleştirme), 4. Deneysel Kurulum | Parça 1 Tamamlandı *(Parça 2 Colab T4 Sırada)* |
-| **Aşama 2:** El Çizimi Stil Kayması Benchmark'ı ($D_{\text{syn}}, D_{\text{real}}$) & GNN Topoloji Rafinasyonu | 3. Yöntem (Graf Temsili & GNN), 4. Veri Setleri | Bekliyor |
+| **Aşama 1:** OpenCV Ön İşleme + CubiCasa5K Baseline 2B Plan Tanıma & Vektörleştirme Motoru | 3. Yöntem (Görüntü Tanıma & Vektörleştirme), 4. Deneysel Kurulum | Tamamlandı |
+| **Aşama 2:** El Çizimi Stil Kayması Benchmark'ı ($D_{\text{syn}}, D_{\text{real}}$) & GNN Topoloji Rafinasyonu | 3. Yöntem (Graf Temsili & GNN), 4. Veri Setleri | Parça 1 Tamamlandı *(Parça 2 Colab GPU Sırada)* |
 | **Aşama 3:** Kısmi Düzeltmeli Sürekli Öğrenme (Adapter/GNN + DER++ + Masked Loss) | 3. Yöntem (Continual Learning), 5. Bulgular (Unutma / Öğrenme Analizi) | Bekliyor |
 | **Aşama 4:** TopoFeedback Sorgu Seçici + 6 Yöntemli Karşılaştırmalı Deneyler & Ablasyon | 3. Yöntem (TopoFeedback), 5. Karşılaştırmalı Bulgular & Bileşen Analizi | Bekliyor |
 | **Aşama 5:** Web 2B/3B Düzeltme Prototipi (FastAPI + Next.js + Three.js) & Kullanıcı Testi | 3. Uygulama Mimarisi, 5. Kullanılabilirlik ve Düzeltme Süresi | Bekliyor |
@@ -97,7 +97,8 @@
 | **Birim & Entegrasyon Test Paketi (`tests/test_stage1_core.py`)** | CPU | 2.53 | — | **7 / 7 test geçti** (JSON roundtrip, temiz/bozuk topoloji, kesişen duvar, gölge+deskew, maske→2 oda vektörleştirme, CubiCasa SVG parser, metrikler) | Başarılı |
 | **OpenCV Ön İşleme (`600×800` eğik gölgeli kroki → `512×512`)** | CPU | **0.0519** | **81.89** | `perspective_corrected=True`, `illumination_normalized=True` | Başarılı |
 | **Vektörleştirme + Topoloji Denetimi (`512×512` 2 odalı maske)** | CPU | **0.0466** | **85.22** | `walls=7`, `rooms=2`, `TVR=1.0000` | Başarılı |
-| **CubiCasa5K Baseline — Koşu 1 (600 train / 100 val, 12 epoch)** | Colab Tesla T4 | 579.59 *(eğitim)* / 21.52 *(val)* | 3238.36 RAM / **2078.12 VRAM** | `Macro F1=0.4815`, `mIoU=0.3852` (`room=0.8051`, `wall=0.3074`, `window=0.2977`, `door=0.1099`), `Node F1=0.1686`, `Edge F1=0.0474`, `Opening F1=0.2865`, `TVR=0.6959` | İyileştirme Gerekli *(Koşu 2)* |
+| **CubiCasa5K Baseline — Koşu 1 (600 train / 100 val, 12 epoch, v1)** | Colab Tesla T4 | 579.59 *(eğitim)* / 21.52 *(val)* | 3238.36 RAM / 2078.12 VRAM | `Macro F1=0.4815`, `mIoU=0.3852` (`room=0.8051`, `wall=0.3074`, `window=0.2977`, `door=0.1099`), `Node F1=0.1686`, `Edge F1=0.0474`, `Opening F1=0.2865`, `TVR=0.6959` | İyileştirme Gerekli *(Koşu 2)* |
+| **CubiCasa5K Baseline — Koşu 2 Final (4.200 train / 400 val, 18 epoch, v2 + HighResSkip + Collinear Merge)** | Colab NVIDIA L4 | 5499.77 *(eğitim)* / 67.08 *(val)* | 3323.55 RAM / **5172.57 VRAM** | `Global Val F1=0.5559` (Epoch 14), **`Macro F1=0.5284`**, **`mIoU=0.4320`** (`room=0.8538`, `wall=0.3249`, `window=0.3808`, `door=0.1745`), **`Node F1=0.1895`**, **`Edge F1=0.0642`**, **`Opening F1=0.3649`**, `TVR=0.6573` | **Aşama 1 Final Baseline** |
 
 ### Teknik Sorun & İterasyon Günlüğü (Aşama 1)
 
@@ -105,9 +106,56 @@
 | :--- | :--- | :--- | :--- | :--- | :---: |
 | **Koşu 1 (Yerel)** | `pytest -v` (`test_preprocessing_shadow_and_deskew`) | `6 passed, 1 failed` — Beyaz zeminli düz dijital kat planında `perspective_corrected` yanlışlıkla `True` döndü | `detect_paper_quad` yalnızca Canny + 4 köşeli konveks alan oranına (`%25–%96`) baktığı için dijital plandaki **siyah dış bina duvarını kâğıt kenarı sanarak** kırpma uyguladı | Aday 4-genin iç ve dış gri parlaklık ortalaması farkı kontrolü eklendi (`mean_inside - mean_outside >= 25.0`); koyu zemin üzerindeki parlak kâğıt ayrıştırılırken beyaz zeminli dijital plan duvarlarının kırpılması engellendi | Çözüldü |
 | **Koşu 2 (Yerel)** | `pytest -v` + CLI/Notebook doğrulama | Hata yok (`8 passed in 0.73s`), nested `Wall>Door>Threshold` ayrıştırma ve hızlı önbellekleme doğrulandı | — | Yerel CPU çekirdeği doğrulandı, Colab T4 deneyine hazır | Başarılı |
-| **Koşu 3 (Colab T4 — İlk Baseline)** | `stage1_colab_cubicasa_baseline.ipynb` (`600 train / 100 val`, `12 epoch`, `ConvNeXt-Tiny`) | `room F1=0.8051`, `TVR=0.6959` iyi; ancak `wall F1=0.3074`, `door F1=0.1099`, `graph_edge_f1=0.0474` düşük kaldı. `val_loss` 6. epoch'ta (`1.9543`) taban yapıp sonrasında yükseldi (`2.0041`) | (1) `28.89M` parametreli ağ `600` planda 6. epoch sonrası overfitting'e girdi. (2) `512×512`'de 3–5 px kalınlığındaki kapı/ince iç duvarlar `stride 4` FPN çıkışında bulanıklaştı. (3) `val_overlay_0.png` görsel analizinde dış duvarlar büyük ölçüde çizildiği hâlde vektörleştirici düz duvarları ortadan ekstra yeşil düğümlerle 3–4 parçaya böldüğü için bire-bir uç eşleştirmeli `Graph Edge F1` yapay olarak `0.0474`'e çöktü. | **Koşu 4 (Planlanan):** (a) Vektörleştiriciye doğrusal (collinear) duvar birleştirme eklenmesi, (b) tam çözünürlük/yüksek detay skip bağlantısı ve dengeli sınıf ağırlıkları, (c) tam CubiCasa5K eğitim seti (~4.200 plan) ile eğitim. | Analiz Edildi |
+| **Koşu 3 (Colab T4 — İlk Baseline v1)** | `stage1_colab_cubicasa_baseline.ipynb` (`600 train / 100 val`, `12 epoch`, `ConvNeXt-Tiny`) | `room F1=0.8051`, `TVR=0.6959` iyi; ancak `wall F1=0.3074`, `door F1=0.1099`, `graph_edge_f1=0.0474` düşük kaldı. `val_loss` 6. epoch'ta (`1.9543`) taban yapıp sonrasında yükseldi (`2.0041`) | (1) `28.89M` parametreli ağ `600` planda 6. epoch sonrası overfitting'e girdi. (2) `512×512`'de 3–5 px kalınlığındaki kapı/ince iç duvarlar `stride 4` FPN çıkışında bulanıklaştı. (3) Vektörleştirici düz duvarları ortadan ekstra yeşil düğümlerle 3–4 parçaya böldüğü için bire-bir uç eşleştirmeli `Graph Edge F1` yapay olarak `0.0474`'e düştü. | (a) `merge_collinear_walls` eklendi, (b) `stride 1 & 2` yüksek çözünürlüklü BatchNorm'suz detay skip kolu + güçlü Soft Dice (`1.5`) + farklılaştırılmış LR (`8e-5 / 3e-4`) eklendi, (c) tam CubiCasa5K (`4.200 train / 400 val`, `18 epoch`) ile **Koşu 4** başlatıldı. | İyileştirildi |
+| **Koşu 4 (Colab L4 — Final Baseline v2)** | Tam CubiCasa5K (`4.200 / 400`, `18 epoch`, `29.17M` param, `HighResSkip + Collinear Merge`) | Tüm segmentasyon ve graf F1 metrikleri belirgin arttı (`Macro F1: 0.4815→0.5284`, `mIoU: 0.3852→0.4320`, `Door F1: 0.1099→0.1745`, `Window F1: 0.2977→0.3808`, `Opening F1: 0.2865→0.3649`, `Edge F1: 0.0474→0.0642`); ancak görsel incelemede (`val_overlay_0.png`, `val_overlay_1.png`) ince iç bölme duvarlarının yer yer kaçırıldığı ve dış/iç duvarlarda 15–40 px kopuklukların kaldığı gözlendi | Yalnızca piksel tabanlı 2B segmentasyon ağı küresel mimari kapalılık kısıtlarını (duvarların kapalı oda döngüsü oluşturması gereğini) bilmemektedir; bu nedenle ince iç duvarlarda küçük kopukluklar oluşmakta ve `TVR` `0.6573` seviyesinde kalmaktadır | **Aşama 1 Final Baseline** olarak donduruldu (`stage1_baseline_best.pt`, `116.8 MB`). Kalan kopuk duvar ve topolojik tutarsızlık problemi doğrudan **Aşama 2 (`TopoGATv2` GNN rafinasyonu)** ve **Aşama 3–4 (Active Continual Learning)** ile ele alınacaktır. | **Tamamlandı** |
+
+### Makale Notları (Aşama 1 Final Çıkarımları)
+- *Ablasyon / İterasyon Bulgusu:* Aynı mimari ailede veri ölçeğinin `600 → 4.200` plana çıkarılması, `stride 1 & 2` yüksek çözünürlüklü skip kolu ve doğrusal duvar birleştirme eklenmesiyle ortalama `mIoU` `+4.68` puan (`0.3852 → 0.4320`), `Window F1` `+8.31` puan (`0.2977 → 0.3808`), `Door F1` göreli `%58.8` (`0.1099 → 0.1745`) ve nesne bazlı `Opening F1` `+7.84` puan (`0.2865 → 0.3649`) artmıştır.
+- *GNN ve TopoFeedback Motivasyonu:* Tam CubiCasa5K ile eğitilmiş güçlü bir 2B görsel ağ dahi ince iç duvarlarda kopukluklar ve açık duvar uçları bırakmakta (`TVR = 0.6573`); topoloji denetleyicimiz bu kopuk uçları yüksek isabetle işaretleyerek Aşama 2 (`gap_bridge` GNN) ve Aşama 4 (`TopoFeedback`) için somut temel oluşturmaktadır.
 
 ### Makale Notları (Aşama 1 — Parça 1 Çıkarımları)
 - *Ön İşleme Kısıtları ve Dayanıklılık:* Dijital kat planları ile masaüstünde fotoğraflanmış el çizimleri aynı ön işleme hattından geçtiğinde, yalnızca kenar/kontur tabanlı belge tespiti dış bina duvarlarını kâğıt sınırı sanarak kritik duvar geometrisini kesebilmektedir. İç-dış parlaklık polarite koruması bu domain-karışım hatasını sıfır ek eğitim maliyetiyle engellemektedir.
 - *Donanım Verimliliği:* Vektörleştirme ve topoloji geçerlilik denetiminin tüketici seviyesi CPU'da görsel başına ~`0.05 sn` ve `< 90 MB` RAM ile çalışması, ilerideki gerçek zamanlı Web/Mobil geri bildirim döngüsü için darboğaz oluşturmayacağını göstermektedir.
+
+---
+
+## Aşama 2 (Parça 1) — 4 Stilli Sentetik El Çizimi Benchmark'ı ($D_{\text{syn}}$), $D_{\text{real}}$ Şeması ve Saf PyTorch `TopoGATv2` GNN Çekirdeği
+
+- **Tarih:** 2026-12-24
+- **Aşama Hedefi:**
+  1. Dijital CubiCasa5K planlarından yalnızca piksel gürültüsüyle değil; hem **çizim dokusu** (tükenmez kalem, kurşun kalem, kareli defter, keçe kalem, gölge) hem de **mimari sembol konvansiyonları** (yaylı/yaysız/kesikli kapı, farklı pencere stilleri, tek/çift çizgi duvar) açısından farklılaşan **4 deterministik el çizimi stili ($D_{\text{syn}}$)** üretmek.
+  2. Gerçek insan çizimleri ($D_{\text{real}}$) için yazar/stil bazlı ayrı değerlendirme manifestini (`RealSketchManifest`) tanımlamak.
+  3. Aşama 1 vektör çıktısından *over-complete* aday graf (`existing_wall` + `gap_bridge` köprü adayları) kurup, harici `torch-geometric` derleme bağımlılığı olmadan saf PyTorch ile **5 üyeli `TopoGNNEnsemble` (`GATv2`)** topoloji rafinasyon ve belirsizlik tahmini motorunu geliştirmek.
+
+### Yöntem ve Uygulanan Adımlar
+1. **4 Stilli Sentetik El Çizimi Üreteci (`ai_engine/data/sketch_styles.py`):**
+   - `PlanGraph` üzerinden piksel hizalamasını koruyarak 4 deterministik stil üretir: `style_a_single_pen`, `style_b_double_pencil`, `style_c_grid_notebook`, `style_d_rough_marker`.
+   - Görsel doğrulama çıktısı: `docs/stage2_styles/synthetic_4styles_preview.png`.
+2. **Gerçek El Çizimi Manifesti (`ai_engine/data/real_sketch_manifest.py`):**
+   - Ders hocasının zorunlu koşulu gereği $D_{\text{real}}$ verilerinin $D_{\text{syn}}$'den tamamen ayrı tutulması ve yazar/stil bazlı (`adapt` / `test` / `holdout_user`) raporlanması için Pydantic şeması oluşturuldu.
+3. **Aday Graf Kurucu ve Maske-Örtüşme Etiketleyici (`ai_engine/graph/candidate_builder.py`):**
+   - Açık duvar uçlarından (`degree == 1`) `max_gap_px = 55.0` yarıçapı içinde `gap_bridge` aday kenarları üretir; 8-boyutlu düğüm ve 10-boyutlu kenar geometrik özelliklerine dondurulmuş CNN'in `fpn_features` (128-D) görsel vektörlerini ekler.
+   - `label_candidate_edges_from_mask()` her aday kenarı ground-truth duvar maskesi üzerinde 16 noktada örnekleyerek (`overlap >= 0.65`) kırık duvar köprülerine temiz pozitif (`1`), oda içinden geçen sahte kısayollara negatif (`0`) süpervizyon üretir.
+4. **Saf PyTorch `TopoGATv2Refiner` & `TopoGNNEnsemble` (`ai_engine/models/topo_gnn.py`):**
+   - `torch-scatter` / `torch-geometric` CUDA derleme riskini ortadan kaldırmak için `index_add_` + kararlı segment-softmax ile birebir **GATv2** dinamik dikkat mekanizması yazıldı; 5 üyeli ensemble ile her aday kenar için ortalama olasılık, epistemik varyans ve ikili entropi (`U(i)`) üretir.
+5. **Colab GPU Deney Defteri (`notebooks/stage2_colab_gnn_and_styles.ipynb`):**
+   - Aşama 1 Run 2 checkpoint'i üzerinde önce $D_0$ vs. 4 stil $D_{\text{syn}}$ **domain shift düşüşünü**, ardından GNN ensemble eğitip **GNN Öncesi vs. GNN Sonrası** `Graph Edge F1` ve `TVR` farkını ölçer (`style_c` ve `style_d` GNN eğitiminden hariç tutularak görülmemiş stil genellemesi ayrıca ölçülür).
+
+### Yerel CPU Doğrulama Sonuçları (Aşama 2 — Parça 1)
+
+| Doğrulama Görevi | Cihaz | Süre (sn) | Sonuç Özeti | Durum |
+| :--- | :--- | :---: | :--- | :---: |
+| **Tam Birim Test Paketi (`tests/test_stage1_core.py` + `tests/test_stage2_sketch_and_gnn.py`)** | CPU | **2.11** | **12 / 12 test geçti** (4 stil deterministiklik & görsel ayrışma, `RealSketchManifest`, kırık 2 odalı planda `gap_bridge` + sahte duvar budama: `rooms: 1 → 2`, `dangling: 3 → 0`, `TVR: 0.8667 → 1.0000`) | Başarılı |
+| **Colab GPU Domain Shift ($D_0$ vs. $D_{\text{syn}}$) & GNN Öncesi/Sonrası Deneyi** | Colab T4/L4 | — | *Aşama 1 Koşu 2 tamamlandıktan sonra `stage2_colab_gnn_and_styles.ipynb` koşulunca gerçek sayılar buraya işlenecektir.* | Bekliyor |
+
+### Teknik Sorun & İterasyon Günlüğü (Aşama 2 — Parça 1)
+
+| Koşu | Test / İşlem | Gözlenen Hata / Sorun | Kök Neden Analizi | Uygulanan Mühendislik Çözümü | Sonuç |
+| :--- | :--- | :--- | :--- | :--- | :---: |
+| **Koşu 1 (Mimari)** | `PyTorch Geometric` Colab `torch 2.14.1+cu130` uyumluluk analizi | PyG uzantılarının (`torch-scatter`/`torch-sparse`) yeni CUDA sürümlerinde tekerlek (wheel) bulamayıp kaynak derlemede çökme riski | Kat planı grafları küçük (~15–120 düğüm); harici C++/CUDA uzantısı gereksiz kırılganlık yaratıyor | `scatter_reduce_` + `index_add_` ile sıfır harici bağımlılıklı saf PyTorch `PureGATv2Layer` + `TopoGNNEnsemble` yazıldı | Önleyici Çözüm |
+| **Koşu 2 (Yerel)** | `pytest -v` (`test_candidate_graph_proposes_gap_bridge_and_refiner_restores_topology`) | `11 passed, 1 failed` — Kırık 9 duvarlı planda `TVR = 0.8667` çıktı, test eşiği `< 0.85` yazıldığı için patladı | `closed_wall_ratio = 6/9 = 0.6667` ve 1 oda hâlâ kapalı olduğu için kompozit TVR `0.8667` olarak doğru hesaplandı | Test eşiği `< 0.90` olarak düzeltildi; GNN rafinasyonu sonrası `0.8667 → 1.0000` ve `rooms: 1 → 2` artışı doğrulandı (**12/12 geçti, 2.11 sn**) | Çözüldü |
+
+### Makale Notları (Aşama 2 — Parça 1 Çıkarımları)
+- *Veri Tasarımı Bölümü için:* `sketch_styles.py` ile üretilen 4 sentetik stil yalnızca düşük seviyeli gürültü değil, mimari sembol konvansiyonu kayması (yaylı vs. yaysız kapı, tek vs. çift çizgi duvar, kareli defter) oluşturarak Aşama 3–4'teki *Style-Incremental Active Continual Learning* deneylerine kontrollü bir zemin sağlar; ancak ders hocasının yönlendirmesi doğrultusunda $D_{\text{real}}$ gerçek el çizimlerinden ayrı raporlanacaktır.
+
 
