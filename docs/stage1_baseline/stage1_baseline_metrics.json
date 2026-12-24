@@ -1,0 +1,103 @@
+{
+  "stage": "Stage 1 Part 2 - CubiCasa5K Baseline",
+  "gpu": "Tesla T4",
+  "torch_version": "2.14.1+cu130",
+  "seed": 42,
+  "train_size": 600,
+  "val_size": 100,
+  "epochs": 12,
+  "batch_size": 8,
+  "lr": 0.0003,
+  "backbone": "convnext_tiny.fb_in22k_ft_in1k",
+  "params_millions": 28.89,
+  "train_elapsed_sec": 579.59,
+  "best_val_loss": 1.9543,
+  "segmentation_macro_f1": 0.4815,
+  "segmentation_mean_iou": 0.3852,
+  "per_class_f1": {
+    "background": 0.8873,
+    "wall": 0.3074,
+    "door": 0.1099,
+    "window": 0.2977,
+    "room": 0.8051
+  },
+  "per_class_iou": {
+    "background": 0.8063,
+    "wall": 0.1888,
+    "door": 0.063,
+    "window": 0.1869,
+    "room": 0.6809
+  },
+  "graph_node_f1": 0.1686,
+  "graph_edge_f1": 0.0474,
+  "opening_f1": 0.2865,
+  "topological_validity_rate": 0.6959,
+  "eval_system": {
+    "elapsed_sec": 21.5155,
+    "peak_ram_mb": 3238.36,
+    "peak_vram_mb": 2078.12,
+    "device": "cuda"
+  },
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 2.4684,
+      "val_loss": 2.2642
+    },
+    {
+      "epoch": 2,
+      "train_loss": 2.173,
+      "val_loss": 2.1269
+    },
+    {
+      "epoch": 3,
+      "train_loss": 2.0799,
+      "val_loss": 2.0948
+    },
+    {
+      "epoch": 4,
+      "train_loss": 2.0077,
+      "val_loss": 2.0345
+    },
+    {
+      "epoch": 5,
+      "train_loss": 1.9519,
+      "val_loss": 1.9972
+    },
+    {
+      "epoch": 6,
+      "train_loss": 1.9108,
+      "val_loss": 1.9543
+    },
+    {
+      "epoch": 7,
+      "train_loss": 1.8659,
+      "val_loss": 1.9758
+    },
+    {
+      "epoch": 8,
+      "train_loss": 1.8183,
+      "val_loss": 1.9902
+    },
+    {
+      "epoch": 9,
+      "train_loss": 1.759,
+      "val_loss": 1.9876
+    },
+    {
+      "epoch": 10,
+      "train_loss": 1.7154,
+      "val_loss": 1.9785
+    },
+    {
+      "epoch": 11,
+      "train_loss": 1.6774,
+      "val_loss": 1.9869
+    },
+    {
+      "epoch": 12,
+      "train_loss": 1.6503,
+      "val_loss": 2.0041
+    }
+  ]
+}

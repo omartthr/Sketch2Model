@@ -36,8 +36,9 @@ class VectorizeConfig:
 
     wall_close_kernel: int = 3
     junction_merge_radius_px: float = 8.0
-    rdp_epsilon_px: float = 3.5
-    min_wall_length_px: float = 8.0
+    rdp_epsilon_px: float = 4.5
+    min_wall_length_px: float = 10.0
+    collinear_angle_tol_deg: float = 12.0
     min_opening_area_px: float = 20.0
     opening_host_tol_px: float = 18.0
     min_room_area_px: float = 400.0
@@ -215,6 +216,96 @@ def _classify_junction_kind(degree: int) -> JunctionKind:
     return "x_junction"
 
 
+def merge_collinear_walls(
+    nodes: List[JunctionNode],
+    walls: List[WallEdge],
+    angle_tol_deg: float = 12.0,
+) -> Tuple[List[JunctionNode], List[WallEdge]]:
+    """Eliminate redundant degree-2 collinear nodes splitting straight wall segments."""
+    if not walls or angle_tol_deg <= 0.0:
+        return nodes, walls
+
+    cos_thresh = math.cos(math.radians(angle_tol_deg))
+    node_coords: Dict[str, Tuple[float, float]] = {n.id: (n.x, n.y) for n in nodes}
+    # Represent undirected edges as dict[(u, v)] -> thickness
+    edges: Dict[Tuple[str, str], float] = {}
+    for w in walls:
+        if w.source == w.target or w.source not in node_coords or w.target not in node_coords:
+            continue
+        key = (w.source, w.target) if w.source < w.target else (w.target, w.source)
+        edges[key] = w.thickness
+
+    changed = True
+    while changed:
+        changed = False
+        adj: Dict[str, List[str]] = {nid: [] for nid in node_coords}
+        for u, v in edges:
+            adj[u].append(v)
+            adj[v].append(u)
+
+        for mid in list(node_coords.keys()):
+            nbs = adj.get(mid, [])
+            if len(nbs) != 2:
+                continue
+            u, w = nbs[0], nbs[1]
+            if u == w:
+                continue
+            new_key = (u, w) if u < w else (w, u)
+            if new_key in edges:
+                continue
+
+            ux, uy = node_coords[u]
+            mx, my = node_coords[mid]
+            wx, wy = node_coords[w]
+            v1x, v1y = mx - ux, my - uy
+            v2x, v2y = wx - mx, wy - my
+            len1 = math.hypot(v1x, v1y)
+            len2 = math.hypot(v2x, v2y)
+            if len1 < 1e-6 or len2 < 1e-6:
+                continue
+            cos_ang = (v1x * v2x + v1y * v2y) / (len1 * len2)
+            if cos_ang >= cos_thresh:
+                k1 = (u, mid) if u < mid else (mid, u)
+                k2 = (mid, w) if mid < w else (w, mid)
+                t1 = edges.pop(k1)
+                t2 = edges.pop(k2)
+                avg_thick = (t1 * len1 + t2 * len2) / (len1 + len2)
+                edges[new_key] = round(avg_thick, 2)
+                del node_coords[mid]
+                changed = True
+                break
+
+    final_deg: Dict[str, int] = {nid: 0 for nid in node_coords}
+    for u, v in edges:
+        final_deg[u] += 1
+        final_deg[v] += 1
+
+    new_nodes: List[JunctionNode] = []
+    for nid, (cx, cy) in node_coords.items():
+        if final_deg[nid] == 0:
+            continue
+        new_nodes.append(
+            JunctionNode(
+                id=nid,
+                x=round(cx, 2),
+                y=round(cy, 2),
+                kind=_classify_junction_kind(final_deg[nid]),
+            )
+        )
+
+    new_walls: List[WallEdge] = []
+    for idx, ((u, v), thick) in enumerate(sorted(edges.items())):
+        new_walls.append(
+            WallEdge(
+                id=f"wall_{idx}",
+                source=u,
+                target=v,
+                thickness=round(float(thick), 2),
+            )
+        )
+    return new_nodes, new_walls
+
+
 def vectorize_masks(
     wall_mask: np.ndarray,
     door_mask: Optional[np.ndarray] = None,
@@ -319,6 +410,10 @@ def vectorize_masks(
                 kind=_classify_junction_kind(node_degree[idx]),
             )
         )
+
+    nodes, walls = merge_collinear_walls(
+        nodes, walls, angle_tol_deg=cfg.collinear_angle_tol_deg
+    )
 
     openings: List[OpeningElement] = []
     if door_mask is not None:

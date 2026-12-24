@@ -31,7 +31,7 @@ from ai_engine.topology import (
     extract_rooms_from_walls,
     validate_topology,
 )
-from ai_engine.vectorizer import VectorizeConfig, vectorize_masks
+from ai_engine.vectorizer import VectorizeConfig, merge_collinear_walls, vectorize_masks
 from ai_engine.visualize import render_plan_overlay
 
 
@@ -173,6 +173,26 @@ def test_vectorize_masks_recovers_two_rooms_and_openings() -> None:
     assert len(plan.openings) == 2
     assert all(op.host_wall_id is not None for op in plan.openings)
     assert report.topological_validity_rate >= 0.9
+
+
+def test_merge_collinear_walls_collapses_split_straight_wall() -> None:
+    nodes = [
+        JunctionNode(id="n0", x=10, y=10),
+        JunctionNode(id="n1", x=110, y=12),   # nearly collinear midpoint
+        JunctionNode(id="n2", x=210, y=10),   # nearly collinear midpoint
+        JunctionNode(id="n3", x=310, y=10),   # real 90-deg corner
+        JunctionNode(id="n4", x=310, y=200),
+    ]
+    walls = [
+        WallEdge(id="w0", source="n0", target="n1", thickness=6.0),
+        WallEdge(id="w1", source="n1", target="n2", thickness=6.0),
+        WallEdge(id="w2", source="n2", target="n3", thickness=6.0),
+        WallEdge(id="w3", source="n3", target="n4", thickness=6.0),
+    ]
+    merged_nodes, merged_walls = merge_collinear_walls(nodes, walls, angle_tol_deg=12.0)
+    # 3 collinear segments should collapse into 1 straight top wall + 1 right wall = 2 walls, 3 nodes
+    assert len(merged_walls) == 2
+    assert len(merged_nodes) == 3
 
 
 def test_cubicasa_svg_parser_end_to_end(tmp_path: Path) -> None:

@@ -1,11 +1,12 @@
-"""Unified Multi-Task 2D Floor Plan Recognition Network (Stage 1 Baseline).
+"""Unified Multi-Task 2D Floor Plan Recognition Network (Stage 1 Baseline v2).
 
-Architectural choices aligned with Stage 0 decisions:
+Architectural choices aligned with Stage 0 decisions & Stage 1 Run 1 diagnostics:
   - Uses a ConvNeXt encoder (`LayerNorm`) and `GroupNorm` decoder blocks instead of
     `BatchNorm` to prevent running-statistics drift during future small-batch
     Continual Learning (Stage 3/4).
-  - Predicts both 5-class semantic segmentation (bg, wall, door, window, room)
-    and structural junction heatmaps from one shared encoder.
+  - Includes a lightweight full-resolution (`stride 1` & `stride 2`) GroupNorm detail
+    branch fused into the FPN decoder so 3–5 px thin walls, doors, and windows are
+    preserved instead of blurred out by ConvNeXt's 4x4 patchify stem.
   - Exposes intermediate FPN features for downstream GNN RoIAlign (Stage 2) and
     supports freezing the backbone while enabling lightweight bottleneck adapters
     for parameter-efficient Continual Learning (Stage 3).
@@ -30,7 +31,6 @@ class BottleneckAdapter2d(nn.Module):
         self.norm = nn.GroupNorm(min(8, mid), mid)
         self.act = nn.GELU()
         self.up = nn.Conv2d(mid, channels, kernel_size=1, bias=True)
-        # Zero-init final projection so enabling adapters starts as an exact identity map.
         nn.init.zeros_(self.up.weight)
         nn.init.zeros_(self.up.bias)
 
@@ -41,26 +41,39 @@ class BottleneckAdapter2d(nn.Module):
 class GNConvBlock(nn.Module):
     """GroupNorm + GELU 3x3 double convolution block (BatchNorm-free)."""
 
-    def __init__(self, in_ch: int, out_ch: int, groups: int = 8) -> None:
+    def __init__(
+        self,
+        in_ch: int,
+        out_ch: int,
+        groups: int = 8,
+        dropout: float = 0.0,
+    ) -> None:
         super().__init__()
         g = min(groups, out_ch)
         while out_ch % g != 0 and g > 1:
             g -= 1
-        self.block = nn.Sequential(
+        layers: List[nn.Module] = [
             nn.Conv2d(in_ch, out_ch, kernel_size=3, padding=1, bias=False),
             nn.GroupNorm(g, out_ch),
             nn.GELU(),
-            nn.Conv2d(out_ch, out_ch, kernel_size=3, padding=1, bias=False),
-            nn.GroupNorm(g, out_ch),
-            nn.GELU(),
+        ]
+        if dropout > 0.0:
+            layers.append(nn.Dropout2d(dropout))
+        layers.extend(
+            [
+                nn.Conv2d(out_ch, out_ch, kernel_size=3, padding=1, bias=False),
+                nn.GroupNorm(g, out_ch),
+                nn.GELU(),
+            ]
         )
+        self.block = nn.Sequential(*layers)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return self.block(x)
 
 
 class FloorPlanMultiTaskNet(nn.Module):
-    """Single-backbone ConvNeXt + GroupNorm FPN decoder for floor plan parsing."""
+    """Single-backbone ConvNeXt + High-Res Detail Skip + GroupNorm FPN decoder."""
 
     def __init__(
         self,
@@ -69,6 +82,7 @@ class FloorPlanMultiTaskNet(nn.Module):
         num_classes: int = 5,
         fpn_dim: int = 128,
         use_adapters: bool = False,
+        decoder_dropout: float = 0.1,
     ) -> None:
         super().__init__()
         import timm  # Deferred import so local CPU non-torch workflows stay lightweight.
@@ -87,6 +101,17 @@ class FloorPlanMultiTaskNet(nn.Module):
         if len(enc_channels) != 4:
             raise ValueError(f"Expected 4 feature stages from {backbone_name}, got {enc_channels}")
 
+        # High-resolution BatchNorm-free detail branch to retain thin walls, doors, and windows
+        self.detail_s1 = GNConvBlock(3, 32, groups=8)
+        self.detail_s2 = nn.Sequential(
+            nn.Conv2d(32, 48, kernel_size=3, stride=2, padding=1, bias=False),
+            nn.GroupNorm(8, 48),
+            nn.GELU(),
+            nn.Conv2d(48, 48, kernel_size=3, padding=1, bias=False),
+            nn.GroupNorm(8, 48),
+            nn.GELU(),
+        )
+
         self.laterals = nn.ModuleList(
             [nn.Conv2d(ch, fpn_dim, kernel_size=1, bias=False) for ch in enc_channels]
         )
@@ -95,11 +120,13 @@ class FloorPlanMultiTaskNet(nn.Module):
         )
         self.use_adapters = use_adapters
 
-        self.smooth = GNConvBlock(fpn_dim * 4, fpn_dim)
-        self.upsample_refine = GNConvBlock(fpn_dim, fpn_dim // 2)
+        # Stride-4 FPN fusion -> progressive 2x upsampling fused with detail_s2 & detail_s1
+        self.smooth_s4 = GNConvBlock(fpn_dim * 4, fpn_dim, dropout=decoder_dropout)
+        self.fuse_s2 = GNConvBlock(fpn_dim + 48, 96, dropout=decoder_dropout)
+        self.fuse_s1 = GNConvBlock(96 + 32, 64, dropout=decoder_dropout)
 
-        self.seg_head = nn.Conv2d(fpn_dim // 2, num_classes, kernel_size=1)
-        self.junction_head = nn.Conv2d(fpn_dim // 2, 1, kernel_size=1)
+        self.seg_head = nn.Conv2d(64, num_classes, kernel_size=1)
+        self.junction_head = nn.Conv2d(64, 1, kernel_size=1)
 
     def freeze_backbone(self) -> None:
         """Freeze encoder weights for Stage 3 parameter-efficient continual learning."""
@@ -110,40 +137,62 @@ class FloorPlanMultiTaskNet(nn.Module):
         for p in self.encoder.parameters():
             p.requires_grad = True
 
+    def parameter_groups(
+        self,
+        encoder_lr: float = 8e-5,
+        decoder_lr: float = 3e-4,
+        weight_decay: float = 1e-2,
+    ) -> List[Dict[str, object]]:
+        """Return differential learning-rate parameter groups (lower LR for pretrained ConvNeXt)."""
+        enc_params = [p for p in self.encoder.parameters() if p.requires_grad]
+        enc_ids = {id(p) for p in enc_params}
+        dec_params = [p for p in self.parameters() if p.requires_grad and id(p) not in enc_ids]
+        groups: List[Dict[str, object]] = []
+        if enc_params:
+            groups.append({"params": enc_params, "lr": encoder_lr, "weight_decay": weight_decay})
+        if dec_params:
+            groups.append({"params": dec_params, "lr": decoder_lr, "weight_decay": weight_decay})
+        return groups
+
     def forward(self, x: torch.Tensor) -> Dict[str, torch.Tensor]:
         h, w = x.shape[-2:]
-        feats = self.encoder(x)  # 4 multi-scale feature maps (strides 4, 8, 16, 32)
+        d1 = self.detail_s1(x)   # (B, 32, H, W)
+        d2 = self.detail_s2(d1)  # (B, 48, H/2, W/2)
 
-        target_h, target_w = feats[0].shape[-2:]
+        feats = self.encoder(x)  # strides 4, 8, 16, 32
+        s4_h, s4_w = feats[0].shape[-2:]
         projected = []
         for idx, (f, lat, adp) in enumerate(zip(feats, self.laterals, self.adapters)):
             p = lat(f)
             if self.use_adapters:
                 p = adp(p)
             if idx > 0:
-                p = F.interpolate(p, size=(target_h, target_w), mode="bilinear", align_corners=False)
+                p = F.interpolate(p, size=(s4_h, s4_w), mode="bilinear", align_corners=False)
             projected.append(p)
 
-        fused = self.smooth(torch.cat(projected, dim=1))  # stride 4, shape (B, fpn_dim, H/4, W/4)
-        up = F.interpolate(fused, size=(h, w), mode="bilinear", align_corners=False)
-        refined = self.upsample_refine(up)
+        fused_s4 = self.smooth_s4(torch.cat(projected, dim=1))  # (B, fpn_dim, H/4, W/4)
+        up_s2 = F.interpolate(fused_s4, size=d2.shape[-2:], mode="bilinear", align_corners=False)
+        dec_s2 = self.fuse_s2(torch.cat([up_s2, d2], dim=1))
+
+        up_s1 = F.interpolate(dec_s2, size=(h, w), mode="bilinear", align_corners=False)
+        dec_s1 = self.fuse_s1(torch.cat([up_s1, d1], dim=1))
 
         return {
-            "seg_logits": self.seg_head(refined),
-            "junction_logits": self.junction_head(refined),
-            "fpn_features": fused,
+            "seg_logits": self.seg_head(dec_s1),
+            "junction_logits": self.junction_head(dec_s1),
+            "fpn_features": fused_s4,
         }
 
 
 class MultiTaskFloorPlanLoss(nn.Module):
-    """Joint class-weighted CE + Soft Dice (segmentation) + weighted BCE (junctions)."""
+    """Calibrated CE + strong foreground Soft Dice (segmentation) + weighted BCE (junctions)."""
 
     def __init__(
         self,
-        class_weights: Optional[Tuple[float, ...]] = (0.5, 2.5, 5.0, 5.0, 1.0),
-        dice_weight: float = 0.5,
-        junction_weight: float = 2.0,
-        junction_pos_weight: float = 12.0,
+        class_weights: Optional[Tuple[float, ...]] = (0.5, 2.0, 3.5, 3.0, 1.0),
+        dice_weight: float = 1.5,
+        junction_weight: float = 1.0,
+        junction_pos_weight: float = 8.0,
     ) -> None:
         super().__init__()
         self.dice_weight = dice_weight
@@ -163,7 +212,7 @@ class MultiTaskFloorPlanLoss(nn.Module):
         probs = torch.softmax(logits, dim=1)
         one_hot = F.one_hot(targets.clamp(0, num_classes - 1), num_classes=num_classes)
         one_hot = one_hot.permute(0, 3, 1, 2).float()
-        # Exclude background (class 0) from Dice average so thin doors/windows dominate signal
+        # Exclude background (class 0) so thin walls, doors, windows directly optimize F1/IoU
         probs_fg = probs[:, 1:]
         target_fg = one_hot[:, 1:]
         inter = (probs_fg * target_fg).sum(dim=(0, 2, 3))
@@ -182,7 +231,6 @@ class MultiTaskFloorPlanLoss(nn.Module):
         junc_logits = outputs["junction_logits"]
 
         if valid_mask is not None:
-            # Masked loss support for Stage 3 partial user feedback
             ce_map = F.cross_entropy(seg_logits, seg_target, weight=self.class_weights, reduction="none")
             denom = valid_mask.float().sum().clamp(min=1.0)
             ce_loss = (ce_map * valid_mask.float()).sum() / denom
