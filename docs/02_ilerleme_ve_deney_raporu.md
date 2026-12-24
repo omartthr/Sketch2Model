@@ -13,9 +13,9 @@
 | :--- | :--- | :---: |
 | **Aşama 0:** Proje Tanımı, Literatür Çerçevesi, Mimari Sadeleştirme & Raporlama Altyapısı | 1. Giriş, 2. İlgili Çalışmalar, 3. Sistem & Yöntem Çerçevesi | Tamamlandı |
 | **Aşama 1:** OpenCV Ön İşleme + CubiCasa5K Baseline 2B Plan Tanıma & Vektörleştirme Motoru | 3. Yöntem (Görüntü Tanıma & Vektörleştirme), 4. Deneysel Kurulum | Tamamlandı |
-| **Aşama 2:** El Çizimi Stil Kayması Benchmark'ı ($D_{\text{syn}}, D_{\text{real}}$) & GNN Topoloji Rafinasyonu | 3. Yöntem (Graf Temsili & GNN), 4. Veri Setleri | Parça 1 Tamamlandı *(Parça 2 Colab GPU Sırada)* |
-| **Aşama 3:** Kısmi Düzeltmeli Sürekli Öğrenme (Adapter/GNN + DER++ + Masked Loss) | 3. Yöntem (Continual Learning), 5. Bulgular (Unutma / Öğrenme Analizi) | Bekliyor |
-| **Aşama 4:** TopoFeedback Sorgu Seçici + 6 Yöntemli Karşılaştırmalı Deneyler & Ablasyon | 3. Yöntem (TopoFeedback), 5. Karşılaştırmalı Bulgular & Bileşen Analizi | Bekliyor |
+| **Aşama 2:** El Çizimi Stil Kayması Benchmark'ı ($D_{\text{syn}}, D_{\text{real}}$) & GNN Topoloji Rafinasyonu | 3. Yöntem (Graf Temsili & GNN), 4. Veri Setleri | Tamamlandı *($D_{\text{syn}}$ & GNN; $D_{\text{real}}$ ayrı eklenecek)* |
+| **Aşama 3:** Kısmi Düzeltmeli Sürekli Öğrenme (Adapter/GNN + DER++ + Masked Loss) | 3. Yöntem (Continual Learning), 5. Bulgular (Unutma / Öğrenme Analizi) | Parça 1 Tamamlandı *(Parça 2 Colab GPU Sırada)* |
+| **Aşama 4:** TopoFeedback Sorgu Seçici + 6 Yöntemli Karşılaştırmalı Deneyler & Ablasyon | 3. Yöntem (TopoFeedback), 5. Karşılaştırmalı Bulgular & Bileşen Analizi | Parça 1 Tamamlandı *(Parça 2 Colab GPU Sırada)* |
 | **Aşama 5:** Web 2B/3B Düzeltme Prototipi (FastAPI + Next.js + Three.js) & Kullanıcı Testi | 3. Uygulama Mimarisi, 5. Kullanılabilirlik ve Düzeltme Süresi | Bekliyor |
 | **Aşama 6:** Mobil İstemci (Flutter) & Akademik Makale Derlemesi | 6. Tartışma & Kısıtlar, 7. Sonuç ve Gelecek Çalışmalar | Bekliyor |
 
@@ -146,16 +146,82 @@
 | Doğrulama Görevi | Cihaz | Süre (sn) | Sonuç Özeti | Durum |
 | :--- | :--- | :---: | :--- | :---: |
 | **Tam Birim Test Paketi (`tests/test_stage1_core.py` + `tests/test_stage2_sketch_and_gnn.py`)** | CPU | **2.11** | **12 / 12 test geçti** (4 stil deterministiklik & görsel ayrışma, `RealSketchManifest`, kırık 2 odalı planda `gap_bridge` + sahte duvar budama: `rooms: 1 → 2`, `dangling: 3 → 0`, `TVR: 0.8667 → 1.0000`) | Başarılı |
-| **Colab GPU Domain Shift ($D_0$ vs. $D_{\text{syn}}$) & GNN Öncesi/Sonrası Deneyi** | Colab T4/L4 | — | *Aşama 1 Koşu 2 tamamlandıktan sonra `stage2_colab_gnn_and_styles.ipynb` koşulunca gerçek sayılar buraya işlenecektir.* | Bekliyor |
+| **Colab GPU Domain Shift ($D_0$ vs. $D_{\text{syn}}$ — 80 plan/stil) & `TopoGNNEnsemble` (5× GATv2, 486 eğitim grafı)** | Colab GPU | **907.56** *(GNN 5×35 ep)* | **Domain Shift Çöküşü Kanıtlandı** (`Macro F1: 0.5163 → 0.3265`, `Door F1: 0.1701 → 0.0013`). **GNN Etkisi:** `D_0`'da `TVR +8.14` puan (`0.6466 → 0.7279`), kapalı oda **2×** (`0.34 → 0.69`); `style_b`'de `Edge F1 +21%`; görülmemiş `style_c`'de `TVR +2.77` puan ve en yüksek belirsizlik (`entropy=0.5120`) | **Tamamlandı** |
 
-### Teknik Sorun & İterasyon Günlüğü (Aşama 2 — Parça 1)
+### Aşama 2 (Parça 2) — Gerçek Deney Tabloları (`docs/stage2_gnn/stage2_metrics.json`)
+
+#### Tablo 2.1 — Sabit Baseline (GNN Öncesi) Alan Kayması (Domain Shift: Dijital $D_0$ vs. 4 Sentetik El Çizimi Stili $D_{\text{syn}}$, 80 Plan/Alan)
+
+| Alan / Stil | Macro F1 | Wall F1 | Door F1 | Window F1 | Room F1 | Opening F1 | Edge F1 | TVR |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`digital_D0` (CubiCasa5K — Referans)** | **0.5163** | **0.3035** | **0.1701** | **0.3550** | **0.8397** | **0.3352** | **0.0681** | **0.6466** |
+| `style_b_double_pencil` *(çift çizgi, yaylı kapı)* | 0.4162 | 0.2212 | 0.0765 | 0.1631 | 0.7704 | 0.2493 | 0.0486 | 0.5759 |
+| `style_c_grid_notebook` *(kareli defter, mavi kalem)* | 0.4218 | 0.2954 | 0.0645 | 0.0624 | 0.8010 | 0.1536 | 0.0635 | 0.4900 |
+| `style_a_single_pen` *(tek çizgi, yaysız 45° kapı)* | 0.3265 | 0.0738 | **0.0051** | 0.0379 | 0.6990 | 0.0392 | 0.0105 | 0.4058 |
+| `style_d_rough_marker` *(kalın keçe kalem, gölge)* | 0.3319 | 0.0843 | **0.0013** | 0.0463 | 0.7118 | 0.0634 | 0.0208 | 0.4790 |
+
+#### Tablo 2.2 — `TopoGNNEnsemble` (5 Üyeli Saf PyTorch `GATv2`) Öncesi vs. Sonrası Karşılaştırması
+
+| Alan / Stil | GNN Eğitimi | Edge F1 (Önce → Sonra) | TVR (Önce → Sonra) | TVR Δ | Ort. Kapalı Oda (Önce → Sonra) | Ort. Kenar Entropisi $U$ |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`digital_D0`** | Görüldü | `0.0681 → 0.0651` | `0.6466 → 0.7279` | **+0.0814** | `0.34 → 0.69` **(+103%)** | 0.4841 |
+| `style_a_single_pen` | Görüldü | `0.0105 → 0.0133` | `0.4058 → 0.3651` | -0.0407 | `0.00 → 0.03` | 0.2018 |
+| `style_b_double_pencil` | Görüldü | `0.0486 → 0.0588` **(+21%)** | `0.5759 → 0.5679` | -0.0080 | `0.14 → 0.23` **(+64%)** | 0.2810 |
+| `style_c_grid_notebook` | **Görülmedi** | `0.0635 → 0.0608` | `0.4900 → 0.5177` | **+0.0277** | `0.00 → 0.01` | **0.5120** |
+| `style_d_rough_marker` | **Görülmedi** | `0.0208 → 0.0183` | `0.4790 → 0.4398` | -0.0392 | `0.01 → 0.09` | 0.2550 |
+
+### Teknik Sorun & İterasyon Günlüğü (Aşama 2)
 
 | Koşu | Test / İşlem | Gözlenen Hata / Sorun | Kök Neden Analizi | Uygulanan Mühendislik Çözümü | Sonuç |
 | :--- | :--- | :--- | :--- | :--- | :---: |
 | **Koşu 1 (Mimari)** | `PyTorch Geometric` Colab `torch 2.14.1+cu130` uyumluluk analizi | PyG uzantılarının (`torch-scatter`/`torch-sparse`) yeni CUDA sürümlerinde tekerlek (wheel) bulamayıp kaynak derlemede çökme riski | Kat planı grafları küçük (~15–120 düğüm); harici C++/CUDA uzantısı gereksiz kırılganlık yaratıyor | `scatter_reduce_` + `index_add_` ile sıfır harici bağımlılıklı saf PyTorch `PureGATv2Layer` + `TopoGNNEnsemble` yazıldı | Önleyici Çözüm |
 | **Koşu 2 (Yerel)** | `pytest -v` (`test_candidate_graph_proposes_gap_bridge_and_refiner_restores_topology`) | `11 passed, 1 failed` — Kırık 9 duvarlı planda `TVR = 0.8667` çıktı, test eşiği `< 0.85` yazıldığı için patladı | `closed_wall_ratio = 6/9 = 0.6667` ve 1 oda hâlâ kapalı olduğu için kompozit TVR `0.8667` olarak doğru hesaplandı | Test eşiği `< 0.90` olarak düzeltildi; GNN rafinasyonu sonrası `0.8667 → 1.0000` ve `rooms: 1 → 2` artışı doğrulandı (**12/12 geçti, 2.11 sn**) | Çözüldü |
+| **Koşu 3 (Colab GPU — Aşama 2 Final)** | `stage2_colab_gnn_and_styles.ipynb` (`486` graf × 5 ensemble üyesi, 80 plan/alan) | `D_0`'da GNN `TVR`'yi `+8.14` puan, kapalı oda sayısını `2×` artırdı; ancak `style_a` ve `style_d`'de GNN tek başına `TVR`'yi yükseltemedi (`-0.04` düşüş) | Sabit CNN'in `Wall F1` skoru `style_a`'da `0.0738`'e, `style_d`'de `0.0843`'e düştüğü için aday graf çok seyrek kaldı; GNN tek başına hiç üretilmemiş duvarları yoktan var edemedi | Bu bulgu, **Aşama 3–4'te yalnızca GNN'i değil, dondurulmuş omurga üzerindeki CNN `BottleneckAdapter2d` katmanlarını da kısmi düzeltmeyle adapte etmenin** zorunluluğunu deneysel olarak kanıtladı | **Tamamlandı** |
 
-### Makale Notları (Aşama 2 — Parça 1 Çıkarımları)
-- *Veri Tasarımı Bölümü için:* `sketch_styles.py` ile üretilen 4 sentetik stil yalnızca düşük seviyeli gürültü değil, mimari sembol konvansiyonu kayması (yaylı vs. yaysız kapı, tek vs. çift çizgi duvar, kareli defter) oluşturarak Aşama 3–4'teki *Style-Incremental Active Continual Learning* deneylerine kontrollü bir zemin sağlar; ancak ders hocasının yönlendirmesi doğrultusunda $D_{\text{real}}$ gerçek el çizimlerinden ayrı raporlanacaktır.
+### Makale Notları (Aşama 2 Final Çıkarımları)
+- *Domain Shift Kanıtı:* 4.200 dijital planla eğitilmiş güçlü bir denetimli model, kapı sembol konvansiyonunun değiştiği (`style_a`: yaysız 45° kapı, `style_d`: kalın keçe kalem) el çizimlerinde `Door F1`'de `%97–%99` (`0.1701 → 0.0051 / 0.0013`) ve `Wall F1`'de `4×` (`0.3035 → 0.0738`) çöküş yaşamaktadır.
+- *GNN ve Belirsizlik Kanıtı:* CNN'in yeterli aday duvar üretebildiği `digital_D0`'da `TopoGNNEnsemble` topolojik geçerliliği `+8.14` puan (`0.6466 → 0.7279`), kapalı oda sayısını `2×` (`0.34 → 0.69`) artırmış; görülmemiş `style_c_grid_notebook` stilinde ise en yüksek ortalama kenar entropisini (`0.5120`) üreterek alan kaymasını belirsizlik sinyaliyle yakalamıştır.
+- *Aşama 3–4 Gerekçesi:* Sabit görsel özelliklerle GNN tek başına ağır stil kaymasını (`style_a`, `style_d`) çözememektedir; bu durum Human-in-the-Loop Active Continual Learning (**Adapter + GNN + DER++ + TopoFeedback**) ihtiyacını doğrudan kanıtlamaktadır.
+
+---
+
+## Aşama 3 & 4 (Parça 1) — Human-in-the-Loop Active Continual Learning (`DER++` + `Adapter` + `GNN`) ve `TopoFeedback` 6-Yöntem Çekirdeği
+
+- **Tarih:** 2026-12-24
+- **Aşama Hedefi:**
+  1. Dondurulmuş görsel omurga üzerinde **Adapter + GNN + Stil-Dengeli DER++ Experience Replay + Maskelenmiş Kısmi Kayıp (Masked Loss)** sürekli öğrenme motorunu kurmak (Aşama 3).
+  2. Literatürden güçlü rakipler (**BADGE**, **Entropy/Uncertainty**, **Topology-Only**, **Random**, **Fixed**) ile önerdiğimiz **`TopoFeedback`** ($U + T + R$ + MMR çeşitlilik) sorgu seçicisini adil, izole ve çok-tohumlu simüle Oracle protokolü altında karşılaştırmak (Aşama 4).
+  3. Ders hocasının zorunlu kıldığı **Catastrophic Forgetting (Replay vs. No-Replay)** ve **$U / T / R$ bileşen ablasyonlarını** tek tekrarlanabilir Colab GPU defterinde birleştirmek.
+
+### Yöntem ve Uygulanan Adımlar
+1. **6 Sorgu Seçme Stratejisi (`ai_engine/learning/query_strategies.py`):**
+   - `fixed`, `random`, `uncertainty` (entropi + epistemik varyans), `badge` (Ash et al., ICLR 2020 — hayali etiketli son-katman gradyan embedding'leri $\mathbf{g}_i = (p_i - \hat{y}_i)\mathbf{z}_i$ + `k-means++` tohumlaması), `topology_only` (topolojik ihlal etkisi $T(i)$) ve **`topofeedback`** ($S(i) = w_u \tilde{U}(i) + w_t \tilde{T}(i) + w_r \tilde{R}(i)$ + açgözlü MMR çeşitlilik seçimi).
+   - Temsil yoğunluğu $R(i)$, aday havuzundaki diğer belirsiz elemanlarla belirsizlik-ağırlıklı en yakın $k$ kosinüs benzerliği olarak tanımlandı (tekrarlayan stil hatalarını izole tekil gürültüden ayırır).
+2. **Stil-Dengeli DER++ Replay Belleği (`ai_engine/learning/replay_buffer.py`):**
+   - Sabit kapasiteli bellek, yeni stillerden yoğun veri geldiğinde dahi eski stillerin (`digital_D0`, `style_a`) kota kaybetmesini engelleyen stil-dengeli eleme uygular; kısmi düzeltmeleri (`label_mask`) birleştirir ve DER++ damıtması için eski logit çıpasını (`stored_logits`) korur.
+3. **Kısmi Etiketli Sürekli Öğrenme Motoru (`ai_engine/learning/continual_trainer.py`):**
+   - `adapt_gnn_ensemble_continual()`: Yalnızca kullanıcı/Oracle tarafından doğrulanan kenarlarda `masked_edge_bce_loss` + replay denetimli kaybı + `DER++` logit MSE damıtması uygular; `use_replay=False` anahtarı ile unutma ablasyonu destekler.
+   - `adapt_cnn_adapters_continual()`: `ConvNeXt` omurgasını tamamen dondurup yalnızca hafif `BottleneckAdapter2d` + `seg_head` katmanlarını kısmi yama maskesi + replay ile günceller.
+4. **Simüle Oracle Benchmark Koşucusu & Colab Defteri (`ai_engine/learning/acl_benchmark.py`, `notebooks/stage3_4_colab_acl_topofeedback.ipynb`):**
+   - Her strateji ve tohum için `base_ensemble` ve `base_replay_buffer` derin kopyalanır; Oracle yalnızca seçilen $B \in \{10, 25, 50, 100\}$ kenarın etiketini açar.
+   - 4 deney bloğu tek defterde hazırlanmıştır: **Deney A** (6 yöntem × 4 bütçe × 3 seed), **Deney B** (Replay vs. No-Replay Forgetting Ablasyonu), **Deney C** ($U/T/R$ Ablasyonu) ve **Deney D** (Frozen Backbone + CNN Adapter).
+
+### Yerel CPU Doğrulama Sonuçları (Aşama 3 & 4 — Parça 1)
+
+| Doğrulama Görevi | Cihaz | Süre (sn) | Sonuç Özeti | Durum |
+| :--- | :--- | :---: | :--- | :---: |
+| **Tam Birim Test Paketi (Aşama 1 + 2 + 3 & 4 — 16 test)** | CPU | **2.26** | **16 / 16 test geçti** (6 strateji bütçe/benzersizlik, `Uncertainty`'nin düştüğü izole sıfır-topolojili gürültü tuzağını `TopoFeedback`'in eleyip her iki tekrarlayan hata kümesinden seçmesi, `BADGE` çoklu küme kapsama, stil-dengeli DER++ bellek eleme & kısmi maske birleştirme) | Başarılı |
+| **Colab GPU 6-Yöntem ACL & Forgetting Deneyleri ($D_{\text{syn}}$)** | Colab T4/L4 | — | *Aşama 2 tamamlanıp `stage2_gnn_ensemble.pt` üretildikten sonra `stage3_4_colab_acl_topofeedback.ipynb` koşulunca gerçek sayılar buraya işlenecektir.* | Bekliyor |
+
+### Teknik Sorun & İterasyon Günlüğü (Aşama 3 & 4 — Parça 1)
+
+| Koşu | Test / İşlem | Gözlenen Hata / Sorun | Kök Neden Analizi | Uygulanan Mühendislik Çözümü | Sonuç |
+| :--- | :--- | :--- | :--- | :--- | :---: |
+| **Koşu 1 (Yerel)** | `pytest -v` (`test_replay_buffer_style_balanced_eviction_and_partial_merge`) | `15 passed, 1 failed` — Kapasite `10`'da `5` eski (`digital_D0`) + `20` yeni (`style_d`) eklendiğinde `digital_D0` sayısı `5` yerine `4`'e düştü | `add_or_merge()` yeni öğeyi eklemeden *önce* eleme yaptığı için `5 == 5` eşitliğinde eski stilden bir öğe elenip yeni stile `6` yer açılıyordu | Yeni öğeyi önce belleğe ekleyip (`5 vs 6`), ardından `len > max_capacity` kontrolüyle kesinlikle en kalabalık stilden (`protect_id` ile yeni öğeyi koruyarak) eleme yapılacak şekilde düzeltildi | Çözüldü |
+| **Koşu 2 (Final — Yerel)** | `pytest -v` + `py_compile` + Notebook JSON doğrulaması | Hata yok (**16 passed in 2.26s**), tüm `.py` dosyaları `PY_COMPILE_OK`, 6 hücreli `stage3_4_colab_acl_topofeedback.ipynb` geçerli | — | Aşama 3 & 4 çekirdeği doğrulandı, Colab GPU deneyine hazır | Başarılı |
+
+### Makale Notları (Aşama 3 & 4 — Parça 1 Çıkarımları)
+- *Yöntem Tasarımı Doğrulaması:* Sentetik kümeli testte saf `Uncertainty` yöntemi en yüksek entropiye (`0.99`) sahip ancak topolojik etkisi `0.0` olan izole tekil gürültüyü 1. sırada seçerken, `TopoFeedback` ($U+T+R$+MMR) izole gürültüyü dışlayıp her iki tekrarlayan topolojik hata kümesinden dengeli örnek seçmiştir. Gerçek görülmemiş el çizimi stillerindeki nihai üstünlük iddiası yalnızca Colab GPU deney sonuçlarına göre değerlendirilecektir.
+
 
 

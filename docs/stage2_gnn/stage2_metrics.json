@@ -1,0 +1,122 @@
+{
+  "stage": "Stage 2 - Synthetic Style Domain Shift (D_syn) & TopoGNNEnsemble Refinement",
+  "stage1_checkpoint": "/content/drive/MyDrive/Sketch2Model_outputs/stage1_baseline_run2/stage1_baseline_best.pt",
+  "gnn_train_graphs": 486,
+  "gnn_train_sec": 907.56,
+  "ensemble_k": 5,
+  "eval_plans_per_domain": 80,
+  "domain_shift_before_gnn": {
+    "digital_D0": {
+      "macro_f1": 0.5163,
+      "wall_f1": 0.3035,
+      "door_f1": 0.1701,
+      "window_f1": 0.355,
+      "room_f1": 0.8397,
+      "node_f1": 0.19,
+      "edge_f1": 0.0681,
+      "opening_f1": 0.3352,
+      "tvr": 0.6466
+    },
+    "style_a_single_pen": {
+      "macro_f1": 0.3265,
+      "wall_f1": 0.0738,
+      "door_f1": 0.0051,
+      "window_f1": 0.0379,
+      "room_f1": 0.699,
+      "node_f1": 0.0594,
+      "edge_f1": 0.0105,
+      "opening_f1": 0.0392,
+      "tvr": 0.4058
+    },
+    "style_b_double_pencil": {
+      "macro_f1": 0.4162,
+      "wall_f1": 0.2212,
+      "door_f1": 0.0765,
+      "window_f1": 0.1631,
+      "room_f1": 0.7704,
+      "node_f1": 0.1461,
+      "edge_f1": 0.0486,
+      "opening_f1": 0.2493,
+      "tvr": 0.5759
+    },
+    "style_c_grid_notebook": {
+      "macro_f1": 0.4218,
+      "wall_f1": 0.2954,
+      "door_f1": 0.0645,
+      "window_f1": 0.0624,
+      "room_f1": 0.801,
+      "node_f1": 0.2586,
+      "edge_f1": 0.0635,
+      "opening_f1": 0.1536,
+      "tvr": 0.49
+    },
+    "style_d_rough_marker": {
+      "macro_f1": 0.3319,
+      "wall_f1": 0.0843,
+      "door_f1": 0.0013,
+      "window_f1": 0.0463,
+      "room_f1": 0.7118,
+      "node_f1": 0.0799,
+      "edge_f1": 0.0208,
+      "opening_f1": 0.0634,
+      "tvr": 0.479
+    }
+  },
+  "gnn_before_vs_after": {
+    "digital_D0": {
+      "edge_f1_before": 0.0681,
+      "edge_f1_after": 0.0651,
+      "edge_f1_delta": -0.003,
+      "tvr_before": 0.6466,
+      "tvr_after": 0.7279,
+      "tvr_delta": 0.0814,
+      "avg_rooms_before": 0.34,
+      "avg_rooms_after": 0.69,
+      "mean_edge_entropy": 0.4841
+    },
+    "style_a_single_pen": {
+      "edge_f1_before": 0.0105,
+      "edge_f1_after": 0.0133,
+      "edge_f1_delta": 0.0028,
+      "tvr_before": 0.4058,
+      "tvr_after": 0.3651,
+      "tvr_delta": -0.0407,
+      "avg_rooms_before": 0.0,
+      "avg_rooms_after": 0.03,
+      "mean_edge_entropy": 0.2018
+    },
+    "style_b_double_pencil": {
+      "edge_f1_before": 0.0486,
+      "edge_f1_after": 0.0588,
+      "edge_f1_delta": 0.0102,
+      "tvr_before": 0.5759,
+      "tvr_after": 0.5679,
+      "tvr_delta": -0.008,
+      "avg_rooms_before": 0.14,
+      "avg_rooms_after": 0.23,
+      "mean_edge_entropy": 0.281
+    },
+    "style_c_grid_notebook": {
+      "edge_f1_before": 0.0635,
+      "edge_f1_after": 0.0608,
+      "edge_f1_delta": -0.0027,
+      "tvr_before": 0.49,
+      "tvr_after": 0.5177,
+      "tvr_delta": 0.0277,
+      "avg_rooms_before": 0.0,
+      "avg_rooms_after": 0.01,
+      "mean_edge_entropy": 0.512
+    },
+    "style_d_rough_marker": {
+      "edge_f1_before": 0.0208,
+      "edge_f1_after": 0.0183,
+      "edge_f1_delta": -0.0025,
+      "tvr_before": 0.479,
+      "tvr_after": 0.4398,
+      "tvr_delta": -0.0392,
+      "avg_rooms_before": 0.01,
+      "avg_rooms_after": 0.09,
+      "mean_edge_entropy": 0.255
+    }
+  }
+}
