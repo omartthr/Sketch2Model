@@ -15,7 +15,7 @@
 | **Aşama 1:** OpenCV Ön İşleme + CubiCasa5K Baseline 2B Plan Tanıma & Vektörleştirme Motoru | 3. Yöntem (Görüntü Tanıma & Vektörleştirme), 4. Deneysel Kurulum | Tamamlandı |
 | **Aşama 2:** El Çizimi Stil Kayması Benchmark'ı ($D_{\text{syn}}, D_{\text{real}}$) & GNN Topoloji Rafinasyonu | 3. Yöntem (Graf Temsili & GNN), 4. Veri Setleri | Tamamlandı *($D_{\text{syn}}$ & GNN; $D_{\text{real}}$ ayrı eklenecek)* |
 | **Aşama 3:** Kısmi Düzeltmeli Sürekli Öğrenme (Adapter/GNN + DER++ + Masked Loss) | 3. Yöntem (Continual Learning), 5. Bulgular (Unutma / Öğrenme Analizi) | Tamamlandı *(Koşu 1 — $D_{\text{syn}}$; $D_{\text{real}}$ ayrı eklenecek)* |
-| **Aşama 4:** TopoFeedback Sorgu Seçici + 6 Yöntemli Karşılaştırmalı Deneyler & Ablasyon | 3. Yöntem (TopoFeedback), 5. Karşılaştırmalı Bulgular & Bileşen Analizi | Koşu 1 Tamamlandı *(`TopoFeedback v2` + $D_{\text{real}}$ Sırada)* |
+| **Aşama 4:** TopoFeedback Sorgu Seçici + 6 Yöntemli Karşılaştırmalı Deneyler & Ablasyon | 3. Yöntem (TopoFeedback), 5. Karşılaştırmalı Bulgular & Bileşen Analizi | Tamamlandı *($D_{\text{syn}}$ v1→v2; **Aşama 4B Gerçek `CVC-FP` + 3B Demo Colab'a Hazır**)* |
 | **Aşama 5:** Web 2B/3B Düzeltme Prototipi (FastAPI + Next.js + Three.js) & Kullanıcı Testi | 3. Uygulama Mimarisi, 5. Kullanılabilirlik ve Düzeltme Süresi | Bekliyor |
 | **Aşama 6:** Mobil İstemci (Flutter) & Akademik Makale Derlemesi | 6. Tartışma & Kısıtlar, 7. Sonuç ve Gelecek Çalışmalar | Bekliyor |
 
@@ -251,13 +251,26 @@
 
 *(Not: `style_d_rough_marker` üzerinde CNN adaptasyonu öncesinde yalnızca $B=100$'de `topofeedback` 1. sırada yer almıştır: `0.7547` vs. `badge 0.7522`, `topology_only 0.7504`, `fixed 0.7497`, `random 0.7338`.)*
 
+#### Tablo 3.4 — Deney C (Koşu 2): `TopoFeedback v1` → `TopoFeedback v2 (TopoBADGE)` İterasyon ve Bileşen Ablasyonu (`style_c_grid_notebook`, $B=50$, 3 Seed Ortalaması, `DER++` Replay)
+
+| Varyant | Edge Cls F1 | Learning Gain | TVR | Eski Stilde Unutma (`Forgetting`) |
+| :--- | :---: | :---: | :---: | :---: |
+| `v1: Linear (U+T+R+MMR)` *(Koşu 1 formülü)* | 0.7952 | +0.1984 | 0.5905 | 0.0100 |
+| `v1: U Only (Uncertainty)` | 0.8042 | +0.2074 | 0.5995 | 0.0036 |
+| `v1: T Only (Topology)` | 0.8055 | +0.2087 | 0.5904 | 0.0000 |
+| **`v2: TopoBADGE (beta_T=1.5, beta_R=0.0)`** | **0.8355** *(+4.03 puan)* | **+0.2387** | **0.6222** *(+3.17 puan)* | **0.0003** *(33× azalma)* |
+| **`v2: Full TopoBADGE (beta_T=1.5, beta_R=0.5)`** | **0.8384** *(+4.32 puan)* | **+0.2416** | **0.6203** *(+2.98 puan)* | **0.0015** *(6.7× azalma)* |
+
+*(Koşu 2'de `style_c` üzerinde `B=50` kıyaslaması: `badge=0.8456 ± 0.0088 (TVR 0.6268)`, `random=0.8407 ± 0.0141 (TVR 0.6108)`, `topofeedback_v2=0.8384 ± 0.0123 (TVR 0.6203, Forget 0.0015)`, `topology_only=0.8302 (TVR 0.6184)`, `uncertainty=0.7945 (TVR 0.5932)`, `fixed=0.5968 (TVR 0.4876)`. Ultra-düşük bütçe `B=10`'da ise her iki bağımsız koşuda da `topology_only` 1. sırada yer almıştır: Koşu 1 `0.8502` / Koşu 2 `0.8410` vs. `badge 0.8300 / 0.8274`.)*
+
 ### Teknik Sorun & İterasyon Günlüğü (Aşama 3 & 4)
 
 | Koşu | Test / İşlem | Gözlenen Hata / Sorun | Kök Neden Analizi | Uygulanan Mühendislik Çözümü | Sonuç |
 | :--- | :--- | :--- | :--- | :--- | :---: |
 | **Koşu 1 (Yerel)** | `pytest -v` (`test_replay_buffer_style_balanced_eviction_and_partial_merge`) | `15 passed, 1 failed` — Kapasite `10`'da `5` eski (`digital_D0`) + `20` yeni (`style_d`) eklendiğinde `digital_D0` sayısı `5` yerine `4`'e düştü | `add_or_merge()` yeni öğeyi eklemeden *önce* eleme yaptığı için `5 == 5` eşitliğinde eski stilden bir öğe elenip yeni stile `6` yer açılıyordu | Yeni öğeyi önce belleğe ekleyip (`5 vs 6`), ardından `len > max_capacity` kontrolüyle kesinlikle en kalabalık stilden (`protect_id` ile yeni öğeyi koruyarak) eleme yapılacak şekilde düzeltildi | Çözüldü |
 | **Koşu 2 (Yerel)** | `pytest -v` + `py_compile` + Notebook JSON doğrulaması | Hata yok (**16 passed in 2.26s**), tüm `.py` dosyaları `PY_COMPILE_OK`, 6 hücreli `stage3_4_colab_acl_topofeedback.ipynb` geçerli | — | Aşama 3 & 4 çekirdeği doğrulandı, Colab GPU deneyine hazır | Başarılı |
-| **Koşu 3 (Colab L4 — Performans & İlk Tam Benchmark)** | `stage3_4_colab_acl_topofeedback.ipynb` (Deney A–D) | (1) Çalışma süresi >2 saat sürdü. (2) **Deney D** (CNN Adapter) ve **Deney B** (`DER++`) çok güçlü sonuç verdi; ancak **Deney A**'da (`style_c`) `TopoFeedback v1` (`0.816–0.825`), `Topology-Only` (`0.850` @ `B=10`) ve `BADGE` (`0.853` @ `B=25..100`) gerisinde kaldı. | (1) `continual_trainer.py` her adımda 28 grafı Python döngüsüyle tek tek GPU'ya veriyordu ve değişmeyen `before` testleri 144 kez tekrarlanıyordu. (2) `TopoFeedback v1`, en zayıf aktif strateji olan ham `Uncertainty` bileşenine en yüksek ağırlığı (`w_u=0.40`) verdiği için performansı `Uncertainty` yönüne çekildi; buna karşılık `Topology-Only` (`B=10`) ve gradyan-çeşitliliği (`BADGE`, `B=25..100`) en güçlü iki sinyal çıktı. | (1) `_collate_memories()` blok graf toplulaştırması + `before`/aday önbellekleme eklendi (~15–20× hızlanma). (2) **Sonraki İterasyon (`TopoFeedback v2`):** Ham entropi ağırlığını düşürüp kazanan iki sinyali birleştiren **Topoloji-Ağırlıklı Gradyan Embedding'leri** (`TopoBADGE`: $(1 + \beta T(i)) \cdot (p_i - \hat{y}_i)\mathbf{z}_i$ + `k-means++`) tasarlanıp hem $D_{\text{syn}}$ hem gerçek el çizimleri $D_{\text{real}}$ üzerinde test edilecektir. | **Analiz Edildi (`v2` Planlandı)** |
+| **Koşu 3 (Colab L4 — Performans & İlk Tam Benchmark)** | `stage3_4_colab_acl_topofeedback.ipynb` (Deney A–D) | (1) Çalışma süresi >2 saat sürdü. (2) **Deney D** (CNN Adapter) ve **Deney B** (`DER++`) çok güçlü sonuç verdi; ancak **Deney A**'da (`style_c`) `TopoFeedback v1` (`0.816–0.825`), `Topology-Only` (`0.850` @ `B=10`) ve `BADGE` (`0.853` @ `B=25..100`) gerisinde kaldı. | (1) `continual_trainer.py` her adımda 28 grafı Python döngüsüyle tek tek GPU'ya veriyordu ve değişmeyen `before` testleri 144 kez tekrarlanıyordu. (2) `TopoFeedback v1`, en zayıf aktif strateji olan ham `Uncertainty` bileşenine en yüksek ağırlığı (`w_u=0.40`) verdiği için performansı `Uncertainty` yönüne çekildi; buna karşılık `Topology-Only` (`B=10`) ve gradyan-çeşitliliği (`BADGE`, `B=25..100`) en güçlü iki sinyal çıktı. | (1) `_collate_memories()` blok graf toplulaştırması + `before`/aday önbellekleme eklendi (~15–20× hızlanma). (2) **Koşu 4 (`TopoFeedback v2`):** Topoloji-Ağırlıklı Gradyan Embedding'leri (`TopoBADGE`: $(1 + \beta_T \tilde{T} + \beta_R \tilde{R}) \mathbf{g}_i$ + `k-means++`) geliştirildi. | İyileştirildi |
+| **Koşu 4 (Colab L4 — `TopoFeedback v2` & Hızlandırma)** | `stage3_4_colab_acl_topofeedback.ipynb` (`v2`, Deney A–C) | (1) İlk açılışta Colab oturumu yeniden başlatılmadığı için eski RAM modülüyle `TypeError: unexpected keyword argument 'mode'` alındı. (2) Oturum yenilenince tüm Deney A–C ~13 dk'da tamamlandı. `TopoFeedback v2` (`0.8384`), `v1`'i (`0.7952`) `+4.32` puan ve `Uncertainty`'yi (`0.7945`) `+4.39` puan geçti, unutmayı `6.7×` düşürdü (`0.0100→0.0015`); ancak `BADGE` (`0.8456 ± 0.0088`) ile istatistiksel olarak başa baş (`< 0.7` puan fark, std aralıkları örtüşüyor) kaldı. | İki bağımsız koşu (`6` seed toplamı) şu yapısal gerçeği gösterdi: (a) Ultra-düşük bütçede (`B=10`) saf topoloji sinyali (`topology_only`) en yüksek verimi (`0.841–0.850`) veriyor; (b) `B≥25`'te gradyan çeşitliliği (`BADGE` & `TopoFeedback v2`) en güçlü seviyeye (`0.838–0.853`) ulaşıyor; (c) `style_d` gibi ağır görsel kaymada GNN-only AL tek başına yetersiz, önce `%0.65` CNN Adapter adaptasyonu (Deney D) gerekiyor. | Bulgular dürüstçe raporlandı; sentetik $D_{\text{syn}}$ benchmark'ı tamamlandı. Sıradaki adım: **Gerçek el çizimleri ($D_{\text{real}}$)** ayrı değerlendirme paketi. | **Tamamlandı ($D_{\text{syn}}$)** |
 
 ### Makale Notları (Aşama 3 & 4 — Koşu 1 Çıkarımları)
 - *En Güçlü Bulgular:* (1) Yalnızca `%0.65` eğitilebilir parametre (`189.7K / 29.17M`) güncellenerek `5` el çizimi düzeltmesiyle `Wall F1` `%6.1 → %73.1` ve `Window F1` `%0.9 → %73.4` sıçramış, `30` çizimde `Door F1` `%0.0 → %32.9` olurken `D_0` unutması `%0.0–%0.5` seviyesinde kalmıştır (`No-Replay`'de `%5.7`). (2) `DER++` logit damıtması GNN unutmasını `31×` azaltmıştır (`0.0411 → 0.0013`).
@@ -288,8 +301,39 @@
 1. **Gerçek Özgün Katkı (Literatür Boşluğu):** Literatür taramasında *"Continual Learning + Floor Plan Recognition"* kesişiminde doğrudan hakemli makale bulunmamıştır. Dijital kat planı makaleleri (*CubiCasa5K, DFPR, Lv et al., VectorFloorSeg*) statiktir; *Al-Turki et al. (2023)* yalnızca dijital kutu tespitinde statik AL kullanır; *Sketch2BIM (2025)* el çiziminde çoklu ajan MLLM (`9B+` param) ile tekil çizimi düzeltir fakat **ağırlık güncelleyerek yeni çizim stilini kalıcı öğrenmez**; *Vu et al. (2023)* ve *AccuACL (2025)* ise yalnızca düz sınıflandırma (`CIFAR/TinyImageNet`) üzerinde çalışır. **Sketch2Model, yapısal 2B kat planı grafı + el çizimi stil kayması + parametre verimli sürekli öğrenme (`%0.65` Adapter + `TopoGATv2` + `DER++`) eksenini birleştiren ilk çerçevelerden biridir.**
 2. **Dürüstlük Sınırı (Ne İddia Edilmemeli):** Saf dijital `CubiCasa5K` statik segmentasyon `mIoU`'sunda (`0.432`) uzmanlaşmış offline modellerin (*Kalervo 2019* `mIoU 0.575`, *Lv 2021* RFP `0.85`) önünde değiliz ve bu çalışmanın iddiası "en yüksek statik dijital CAD accuracy'si" değildir. İddiamız, **sınırlı kullanıcı düzeltmesiyle görülmemiş el çizimi stillerine hızlı, düşük maliyetli (`%0.65` parametre) ve sıfıra yakın unutmalı (`%0.00–%0.51`) sürekli adaptasyon** sağlamaktır.
 3. **Skoru ve Özgünlüğü Zirveye Taşımak İçin Kalan 2 Teknik Hedef:**
-   - **Hedef 1 (`TopoFeedback v2`):** Koşu 1'de `TopoFeedback v1`, `style_c`'de `BADGE` (`0.853`) ve düşük bütçeli `Topology-Only` (`0.850`) gerisinde kaldı. İki kazanan sinyali birleştiren **Topoloji-Ağırlıklı Gradyan Çeşitliliği (`TopoBADGE`)** geliştirilip `BADGE` karşısında deneysel üstünlük aranacaktır.
-   - **Hedef 2 ($D_{\text{real}}$ Gerçek El Çizimleri):** Kendi toplayacağımız 50–100 gerçek kâğıt-kalem çiziminde aynı adaptasyon ve unutma ölçümleri **sentetikten ayrı** doğrulanacaktır.
+   - **Hedef 1 (`TopoFeedback v2` — Tamamlandı):** Koşu 2'de Topoloji-Ağırlıklı Gradyan Çeşitliliği (`TopoBADGE`) ile `v1`'e kıyasla `+4.32` puan `Edge Cls F1`, `+2.98` puan `TVR` ve `6.7×` daha az unutma elde edilerek `BADGE` ile istatistiksel başa baş performans yakalandı.
+   - **Hedef 2 (Aşama 4B — Gerçek Dünya Dış Veri `CVC-FP` + Gerçek Mürekkep El Çizimi → 2B/3B Testi):** Sentetikten tamamen ayrı olarak gerçek taranmış/çizilmiş mimari planlar (`CVC-FP`, 122 plan, UAB Barcelona) ve gerçek mürekkep el çizimleri (`ossaili/ink_sketch_v1`) üzerinde aynı adaptasyon, unutma ve 3B üretim doğrulaması yürütülecektir.
+
+---
+
+## Aşama 4B — Gerçek Dünya Dış Veri Benchmark'ı (`CVC-FP`, 122 Plan) & Deterministik 2B→3B Mimari Model Üretici
+
+- **Tarih:** 2026-12-25 (Parça 1: Yerel Altyapı, Veri Doğrulama ve 3B Motoru Tamamlandı — Colab GPU Deneyi Sırada)
+- **Aşama Hedefi:**
+  1. Ders hocasının zorunlu protokolüne uygun olarak **sentetik ($D_{\text{syn}}$) deneylerden tamamen ayrı** gerçek dünya dış veri seti (**`CVC-FP`**, *de las Heras et al., IJDAR 2015, UAB Barcelona* — 122 gerçek taranmış/çizilmiş kat planı, 4+ gerçek çizim stili, hazır poligon SVG) üzerinde cross-dataset alan kaymasını, `%0.65` CNN Adapter + `D_0` Replay kurtarımını ve 6 yöntemli ACL + `DER++` unutma performansını ölçmek.
+  2. Herhangi bir 2B `PlanGraph` çıktısını doğrudan Three.js / Blender uyumlu 3B Wavefront `.obj` dosyasına ve izometrik 3B mimari önizlemeye dönüştüren hafif, deterministik `ai_engine/mesh3d.py` modülünü eklemek.
+  3. Gerçek kâğıt/defter mürekkep el çizimleri (`Hugging Face: ossaili/ink_sketch_v1`) üzerinde uçtan uca **El Çizimi → 2B `PlanGraph` → 3B `.obj` + 3B Görsel** canlı doğrulamasını gerçekleştirmek.
+
+### Yöntem ve Uygulanan Adımlar (Parça 1 — Yerel Doğrulama)
+1. **Gerçek `CVC-FP` Veri Seti İncelemesi ve Ayrıştırıcı (`ai_engine/data/cvcfp_parser.py`):**
+   - `CVC-FP.zip` (`27.4 MB`) yerel önbelleğe (`data/raw/cvc_fp/`, `.gitignore` kapsamında) indirilip gerçek şeması incelendi: `122` geçerli SVG–PNG eşleşmesi (`<width>`/`<height>` alt etiketleri; toplam `5.845` `Wall`, `1.239` `Room`, `1.201` `Window`, `1.144` `Door`, `81` `Parking` poligonu).
+   - `find_cvcfp_pairs` ve `parse_cvcfp_svg` fonksiyonları CubiCasa5K ile birebir aynı 5 sınıflı (`background`, `wall`, `door`, `window`, `room`) `CubiCasaSample` formatını üretecek şekilde yazıldı.
+2. **Deterministik 2B→3B Mimari Model Üretici (`ai_engine/mesh3d.py`):**
+   - `export_plan_graph_to_obj`: 2B `PlanGraph` duvarlarını, taban döşemesini, kapı ve pencere açıklıklarını Y-up (Three.js/Blender uyumlu) 3B prizma üçgen ağına (`.obj`) dönüştürür. Gerçek `CVC-FP` Plan `#10` (`63` duvar, `21` açıklık, `7` oda) üzerinde yerel CPU'da `680` köşe / `1.020` üçgen yüzeyle saniyenin altında doğrulandı.
+   - `render_isometric_3d_preview`: 3B mimari duvarları (derinlik sıralı), kapı (kehribar) ve pencereleri (mavi) koyu teknik blueprint estetiğinde izometrik PNG olarak render eder.
+3. **Colab GPU Deney Notebook'u (`notebooks/stage4b_colab_real_cvcfp_benchmark.ipynb`):**
+   - `60` adaptasyon / `62` görülmemiş gerçek test ayrımıyla: (1) `CVC-FP` Adapter Recovery (`K ∈ {0, 5, 15, 30}`, `D_0` Replay vs. No-Replay), (2) `CVC-FP` 6 Yöntemli ACL (`B ∈ {10, 25, 50, 100}` × 3 seed), (3) `ossaili/ink_sketch_v1` canlı 2B/3B demo akışı hazırlandı.
+4. **Birim Testleri (`tests/test_stage4b_cvcfp_and_3d.py`):**
+   - Sentetik CVC-FP SVG fixture testi, indirilen gerçek `122` `CVC-FP` planının eşleşme + maske testi ve 2B→3B `.obj` + izometrik PNG testi eklendi.
+
+### Teknik Sorun & İterasyon Günlüğü (Aşama 4B)
+
+| Koşu | Test / İşlem | Gözlenen Hata / Sorun | Kök Neden Analizi | Uygulanan Mühendislik Çözümü | Sonuç |
+| :--- | :--- | :--- | :--- | :--- | :---: |
+| **Koşu 1 (Yerel)** | `py_compile` + Notebook JSON kontrolü + `pytest -v` + Gerçek `CVC-FP` 3B render doğrulaması | İlk yerel testte hata yok (**20 passed in 3.21s**; `122` gerçek `CVC-FP` planı ve `680` köşeli 3B `.obj` + izometrik PNG görsel olarak doğrulandı). Notebook denetiminde `demo_cnn.use_adapters = True` ve `export_plan_graph_to_obj` dönüş tipi (`dict`) uyumu doğrulandı. | — | Aşama 4B yerel altyapısı ve Colab GPU deney notebook'u eksiksiz hazırlandı; sıradaki adım Colab GPU koşusu. | Başarılı *(Colab GPU Deneyi Sırada)* |
+
+*(Not: Gerçek `CVC-FP` nicel metrik tabloları ve canlı `ink_sketch_v1` 2B/3B çıktıları, Colab GPU koşusu tamamlandıktan sonra Drive'dan çekilerek bu bölüme eklenecektir.)*
+
 
 
 
