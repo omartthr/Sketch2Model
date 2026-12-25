@@ -249,6 +249,9 @@ def run_acl_trial(
     cl_config: Optional[ContinualConfig] = None,
     topo_config: Optional[TopoFeedbackConfig] = None,
     device: Optional[torch.device] = None,
+    precomputed_target_before: Optional[Dict[str, float]] = None,
+    precomputed_old_before: Optional[Dict[str, float]] = None,
+    precomputed_candidates: Optional[Tuple[List[QueryCandidate], Dict[int, np.ndarray]]] = None,
 ) -> Dict[str, object]:
     """Execute one isolated, fair Oracle Active Continual Learning trial."""
     dev = device or next(base_ensemble.parameters()).device
@@ -259,8 +262,16 @@ def run_acl_trial(
     model = copy.deepcopy(base_ensemble).to(dev)
     replay_buf = base_replay_buffer.clone(seed=seed)
 
-    target_before = evaluate_ensemble_on_bundles(model, target_test_bundles, device=dev)
-    old_before = evaluate_ensemble_on_bundles(model, old_style_bundles, device=dev)
+    target_before = (
+        precomputed_target_before
+        if precomputed_target_before is not None
+        else evaluate_ensemble_on_bundles(model, target_test_bundles, device=dev)
+    )
+    old_before = (
+        precomputed_old_before
+        if precomputed_old_before is not None
+        else evaluate_ensemble_on_bundles(model, old_style_bundles, device=dev)
+    )
 
     if strategy == "fixed" or budget <= 0:
         return {
@@ -282,8 +293,11 @@ def run_acl_trial(
             "num_queried_edges": 0,
         }
 
-    # 1. Query selection without peeking at oracle GT
-    candidates, anchor_logits = extract_query_candidates(model, adapt_pool, device=dev)
+    # 1. Query selection without peeking at oracle GT (reuse cached pre-update candidates if provided)
+    if precomputed_candidates is not None:
+        candidates, anchor_logits = precomputed_candidates
+    else:
+        candidates, anchor_logits = extract_query_candidates(model, adapt_pool, device=dev)
     chosen_indices = select_queries(
         candidates,
         budget=budget,

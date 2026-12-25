@@ -56,8 +56,14 @@ class QueryCandidate:
 
 @dataclass
 class TopoFeedbackConfig:
-    """Weights and diversity control for TopoFeedback (enables clean U/T/R ablations)."""
+    """Weights and selection mode for TopoFeedback (supports v1 linear & v2 TopoBADGE ablations)."""
 
+    mode: Literal["topobadge_v2", "linear_v1"] = "topobadge_v2"
+    # v2 (TopoBADGE) parameters: topology- & density-modulated gradient embeddings + k-means++
+    beta_topology: float = 1.5
+    beta_representativeness: float = 0.5
+    topology_grad_floor: float = 0.15
+    # v1 (Linear U+T+R + MMR) parameters (kept for direct v1 vs v2 ablation)
     w_uncertainty: float = 0.40
     w_topology: float = 0.35
     w_representativeness: float = 0.25
@@ -81,6 +87,34 @@ def _l2_normalize_rows(mat: np.ndarray) -> np.ndarray:
     return mat / np.maximum(norms, 1e-8)
 
 
+def _kmeans_pp_seed(vectors: np.ndarray, k: int, seed: int = 42) -> List[int]:
+    """Select `k` diverse high-norm indices via k-means++ seeding over `(N, D)` vectors."""
+    n = vectors.shape[0]
+    k_eff = min(k, n)
+    if k_eff <= 0:
+        return []
+    rng = np.random.default_rng(seed)
+    norms_sq = np.sum(vectors * vectors, axis=1)
+    first = int(np.argmax(norms_sq))
+    selected = [first]
+    min_dist_sq = np.sum((vectors - vectors[first]) ** 2, axis=1)
+    min_dist_sq[first] = 0.0
+
+    for _ in range(1, k_eff):
+        total = float(min_dist_sq.sum())
+        if total <= 1e-12:
+            remaining = [i for i in range(n) if i not in selected]
+            nxt = int(rng.choice(remaining))
+        else:
+            probs_sel = min_dist_sq / total
+            nxt = int(rng.choice(n, p=probs_sel))
+        selected.append(nxt)
+        new_dist_sq = np.sum((vectors - vectors[nxt]) ** 2, axis=1)
+        min_dist_sq = np.minimum(min_dist_sq, new_dist_sq)
+        min_dist_sq[nxt] = 0.0
+    return selected
+
+
 def _compute_badge_selection(
     candidates: Sequence[QueryCandidate],
     budget: int,
@@ -97,34 +131,52 @@ def _compute_badge_selection(
     if k <= 0:
         return []
 
-    rng = np.random.default_rng(seed)
     embs = np.stack([c.embedding.astype(np.float32) for c in candidates], axis=0)
     probs = np.array([float(np.clip(c.prob, 1e-6, 1.0 - 1e-6)) for c in candidates], dtype=np.float32)
     y_hat = (probs >= 0.5).astype(np.float32)
-    grad_scales = (probs - y_hat)[:, None]  # magnitude peaks at p=0.5 (|p - y_hat| = 0.5)
+    grad_scales = (probs - y_hat)[:, None]
     grad_embs = grad_scales * embs
+    return _kmeans_pp_seed(grad_embs, k=k, seed=seed)
 
-    # First center: maximum gradient embedding norm
-    norms_sq = np.sum(grad_embs * grad_embs, axis=1)
-    first = int(np.argmax(norms_sq))
-    selected = [first]
-    min_dist_sq = np.sum((grad_embs - grad_embs[first]) ** 2, axis=1)
-    min_dist_sq[first] = 0.0
 
-    for _ in range(1, k):
-        total = float(min_dist_sq.sum())
-        if total <= 1e-12:
-            remaining = [i for i in range(n) if i not in selected]
-            nxt = int(rng.choice(remaining))
-        else:
-            probs_sel = min_dist_sq / total
-            nxt = int(rng.choice(n, p=probs_sel))
-        selected.append(nxt)
-        new_dist_sq = np.sum((grad_embs - grad_embs[nxt]) ** 2, axis=1)
-        min_dist_sq = np.minimum(min_dist_sq, new_dist_sq)
-        min_dist_sq[nxt] = 0.0
+def _compute_topobadge_v2_selection(
+    candidates: Sequence[QueryCandidate],
+    budget: int,
+    seed: int = 42,
+    config: Optional[TopoFeedbackConfig] = None,
+) -> List[int]:
+    """TopoFeedback v2 (TopoBADGE): Topology- & density-modulated gradient embeddings + k-means++.
 
-    return selected
+    Generalizes BADGE by modulating gradient embedding magnitude with normalized
+    architectural topology violation impact T(i) and cross-plan density R(i):
+      g_tilde_i = (1 + beta_T * T_norm(i) + beta_R * R_norm(i)) * g_i
+    Includes a small topological floor so confidently-wrong broken walls retain
+    non-zero gradient norm instead of vanishing when p_i -> 0 or 1.
+    """
+    cfg = config or TopoFeedbackConfig()
+    n = len(candidates)
+    k = min(budget, n)
+    if k <= 0:
+        return []
+
+    embs = np.stack([c.embedding.astype(np.float32) for c in candidates], axis=0)
+    probs = np.array([float(np.clip(c.prob, 1e-6, 1.0 - 1e-6)) for c in candidates], dtype=np.float32)
+    y_hat = (probs >= 0.5).astype(np.float32)
+    raw_delta = probs - y_hat  # in [-0.5, 0.5]
+
+    t_norm = _minmax_norm(np.array([float(c.topology_impact) for c in candidates], dtype=np.float32))
+    r_norm = (
+        _minmax_norm(compute_representativeness_density(candidates, top_k=cfg.density_top_k))
+        if cfg.beta_representativeness > 0.0
+        else np.zeros(n, dtype=np.float32)
+    )
+
+    # Preserve sign while enforcing a small floor for topologically broken edges
+    signs = np.where(raw_delta >= 0.0, 1.0, -1.0).astype(np.float32)
+    eff_mag = np.maximum(np.abs(raw_delta), cfg.topology_grad_floor * t_norm)
+    topo_mod = 1.0 + cfg.beta_topology * t_norm + cfg.beta_representativeness * r_norm
+    mod_grad_embs = (signs * eff_mag * topo_mod)[:, None] * embs
+    return _kmeans_pp_seed(mod_grad_embs, k=k, seed=seed)
 
 
 def compute_representativeness_density(
@@ -240,7 +292,10 @@ def select_queries(
         return _compute_badge_selection(candidates, budget=k, seed=seed)
 
     if strategy == "topofeedback":
-        selected, _ = _compute_topofeedback_selection(candidates, budget=k, config=topo_config)
+        cfg = topo_config or TopoFeedbackConfig()
+        if cfg.mode == "topobadge_v2":
+            return _compute_topobadge_v2_selection(candidates, budget=k, seed=seed, config=cfg)
+        selected, _ = _compute_topofeedback_selection(candidates, budget=k, config=cfg)
         return selected
 
     raise ValueError(f"Unknown query strategy: {strategy}")

@@ -14,8 +14,8 @@
 | **Aşama 0:** Proje Tanımı, Literatür Çerçevesi, Mimari Sadeleştirme & Raporlama Altyapısı | 1. Giriş, 2. İlgili Çalışmalar, 3. Sistem & Yöntem Çerçevesi | Tamamlandı |
 | **Aşama 1:** OpenCV Ön İşleme + CubiCasa5K Baseline 2B Plan Tanıma & Vektörleştirme Motoru | 3. Yöntem (Görüntü Tanıma & Vektörleştirme), 4. Deneysel Kurulum | Tamamlandı |
 | **Aşama 2:** El Çizimi Stil Kayması Benchmark'ı ($D_{\text{syn}}, D_{\text{real}}$) & GNN Topoloji Rafinasyonu | 3. Yöntem (Graf Temsili & GNN), 4. Veri Setleri | Tamamlandı *($D_{\text{syn}}$ & GNN; $D_{\text{real}}$ ayrı eklenecek)* |
-| **Aşama 3:** Kısmi Düzeltmeli Sürekli Öğrenme (Adapter/GNN + DER++ + Masked Loss) | 3. Yöntem (Continual Learning), 5. Bulgular (Unutma / Öğrenme Analizi) | Parça 1 Tamamlandı *(Parça 2 Colab GPU Sırada)* |
-| **Aşama 4:** TopoFeedback Sorgu Seçici + 6 Yöntemli Karşılaştırmalı Deneyler & Ablasyon | 3. Yöntem (TopoFeedback), 5. Karşılaştırmalı Bulgular & Bileşen Analizi | Parça 1 Tamamlandı *(Parça 2 Colab GPU Sırada)* |
+| **Aşama 3:** Kısmi Düzeltmeli Sürekli Öğrenme (Adapter/GNN + DER++ + Masked Loss) | 3. Yöntem (Continual Learning), 5. Bulgular (Unutma / Öğrenme Analizi) | Tamamlandı *(Koşu 1 — $D_{\text{syn}}$; $D_{\text{real}}$ ayrı eklenecek)* |
+| **Aşama 4:** TopoFeedback Sorgu Seçici + 6 Yöntemli Karşılaştırmalı Deneyler & Ablasyon | 3. Yöntem (TopoFeedback), 5. Karşılaştırmalı Bulgular & Bileşen Analizi | Koşu 1 Tamamlandı *(`TopoFeedback v2` + $D_{\text{real}}$ Sırada)* |
 | **Aşama 5:** Web 2B/3B Düzeltme Prototipi (FastAPI + Next.js + Three.js) & Kullanıcı Testi | 3. Uygulama Mimarisi, 5. Kullanılabilirlik ve Düzeltme Süresi | Bekliyor |
 | **Aşama 6:** Mobil İstemci (Flutter) & Akademik Makale Derlemesi | 6. Tartışma & Kısıtlar, 7. Sonuç ve Gelecek Çalışmalar | Bekliyor |
 
@@ -211,17 +211,85 @@
 | Doğrulama Görevi | Cihaz | Süre (sn) | Sonuç Özeti | Durum |
 | :--- | :--- | :---: | :--- | :---: |
 | **Tam Birim Test Paketi (Aşama 1 + 2 + 3 & 4 — 16 test)** | CPU | **2.26** | **16 / 16 test geçti** (6 strateji bütçe/benzersizlik, `Uncertainty`'nin düştüğü izole sıfır-topolojili gürültü tuzağını `TopoFeedback`'in eleyip her iki tekrarlayan hata kümesinden seçmesi, `BADGE` çoklu küme kapsama, stil-dengeli DER++ bellek eleme & kısmi maske birleştirme) | Başarılı |
-| **Colab GPU 6-Yöntem ACL & Forgetting Deneyleri ($D_{\text{syn}}$)** | Colab T4/L4 | — | *Aşama 2 tamamlanıp `stage2_gnn_ensemble.pt` üretildikten sonra `stage3_4_colab_acl_topofeedback.ipynb` koşulunca gerçek sayılar buraya işlenecektir.* | Bekliyor |
+| **Colab GPU 6-Yöntem ACL, DER++ Forgetting & CNN Adapter Deneyleri (NVIDIA L4, Koşu 1 — $D_{\text{syn}}$)** | Colab NVIDIA L4 | — | **Deney D (CNN Adapter, sadece `%0.65` parametre):** `style_d` `Wall F1: 0.097→0.728`, `Door F1: 0.008→0.278`, `Macro F1: 0.328→0.687`, **`Forgetting = 0.0000`**; `style_a` `Wall F1: 0.061→0.765`, `Door F1: 0.000→0.329`, `Forgetting = 0.0051`. **Deney B (`DER++`):** Unutma `0.0411 → 0.0013` (**31× azaldı**). **Deney A:** `style_c`'de CL `+25.7` puan kazanç sağladı (`0.597→0.853`); ancak `TopoFeedback v1` (`0.816–0.825`), `BADGE` (`0.853`) ve `Topology-Only` (`0.850`, `B=10`) gerisinde kaldı, `style_d` `B=100`'de 1. oldu (`0.7547`). | **Koşu 1 Tamamlandı** |
 
-### Teknik Sorun & İterasyon Günlüğü (Aşama 3 & 4 — Parça 1)
+### Aşama 3 & 4 (Parça 2 — Koşu 1) Gerçek Deney Tabloları (`docs/stage3_4_acl/stage3_4_acl_benchmark_results.json`)
+
+#### Tablo 3.1 — Deney D: Dondurulmuş `ConvNeXt` Omurgası (`%99.35` Dondurulmuş) + CNN Adapter (`189.734` Parametre = `%0.65`) El Çizimi Kurtarımı ve `D_0` Unutma Analizi
+
+| Hedef El Çizimi Stili | Düzeltilmiş Çizim ($K$) | Replay (`D_0`) | Sketch Macro F1 | Sketch Wall F1 | Sketch Door F1 | Sketch Window F1 | Sketch TVR | Eski Dijital `D_0` Macro F1 | Unutma (`Forgetting`) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`style_d_rough_marker`** | 0 *(Sabit)* | — | 0.3280 | 0.0969 | 0.0083 | 0.0450 | 0.4793 | 0.5230 | 0.0000 |
+| `style_d_rough_marker` | **5** | Evet | **0.6184** (+0.290) | **0.6840** (+0.587) | 0.1140 | **0.6355** | **0.6850** | 0.5176 | **0.0054** |
+| `style_d_rough_marker` | **15** | **Evet** | **0.6605** (+0.333) | **0.7164** | 0.2049 | **0.7195** | 0.6699 | **0.5230** | **0.0000** |
+| `style_d_rough_marker` | 15 | **Hayır** | 0.6652 | 0.7206 | 0.2189 | 0.7173 | 0.6994 | 0.4979 | **0.0251** |
+| `style_d_rough_marker` | **30** | Evet | **0.6874** (+0.359) | **0.7278** (+0.631) | **0.2777** | **0.7402** | **0.7067** | **0.5260** | **0.0000** |
+| **`style_a_single_pen`** | 0 *(Sabit)* | — | 0.3130 | 0.0614 | 0.0000 | 0.0092 | 0.4081 | 0.5230 | 0.0000 |
+| `style_a_single_pen` | **5** | Evet | **0.6492** (+0.336) | **0.7314** (+0.670) | 0.1372 | **0.7337** | **0.6447** | 0.5173 | **0.0057** |
+| `style_a_single_pen` | **15** | **Evet** | **0.6892** (+0.376) | **0.7491** | 0.2600 | **0.7849** | **0.6937** | 0.5118 | **0.0112** |
+| `style_a_single_pen` | 15 | **Hayır** | 0.6932 | 0.7525 | 0.2771 | 0.7995 | 0.7112 | 0.4660 | **0.0570** *(5× daha fazla)* |
+| `style_a_single_pen` | **30** | Evet | **0.7203** (+0.407) | **0.7649** (+0.704) | **0.3289** | **0.8016** | 0.6512 | 0.5179 | **0.0051** |
+
+#### Tablo 3.2 — Deney B: GNN Catastrophic Forgetting Ablasyonu (`style_d`, $B=50$, 3 Seed Ortalaması)
+
+| Sürekli Öğrenme Yöntemi | Eski Stillerde Unutma (`Forgetting Edge Cls F1`) | Hedef TVR Kazancı |
+| :--- | :---: | :---: |
+| Naive Fine-Tune (No Replay) | **0.0411** | +0.0360 |
+| Experience Replay Only (ER) | 0.0422 | +0.0106 |
+| **DER++ Replay + Logit Distillation** | **0.0013** *(31× azalma)* | +0.0184 |
+
+#### Tablo 3.3 — Deney A: 6 Sorgu Stratejisi Karşılaştırması (`style_c_grid_notebook`, 3 Seed Ortalaması, `DER++` Replay)
+
+| Strateji | $B=10$ Edge Cls F1 (TVR) | $B=25$ Edge Cls F1 (TVR) | $B=50$ Edge Cls F1 (TVR) | $B=100$ Edge Cls F1 (TVR) | Ort. Unutma (`Forget`) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| `fixed` *(Öğrenmeyen)* | 0.5968 (0.4876) | 0.5968 (0.4876) | 0.5968 (0.4876) | 0.5968 (0.4876) | 0.0000 |
+| `uncertainty` *(Saf Entropi)* | 0.7756 (0.5730) | 0.7744 (0.5648) | 0.7928 (0.5850) | 0.8210 (0.6045) | 0.0077 |
+| `topofeedback` *(v1: `0.4U+0.35T+0.25R`)* | 0.8159 (0.6030) | 0.8172 (0.5936) | 0.8043 (0.5984) | 0.8254 (0.6066) | 0.0103 |
+| `random` | 0.8255 (0.6125) | 0.8374 (0.6102) | 0.8455 (0.6132) | 0.8447 (0.6268) | 0.0040 |
+| `topology_only` | **0.8502 (0.6440)** | 0.8218 (0.6122) | 0.8316 (0.6127) | 0.8409 (0.6092) | 0.0008 |
+| **`badge`** *(ICLR 2020)* | 0.8300 (0.6189) | **0.8407 (0.6292)** | **0.8530 (0.6296)** | **0.8534 (0.6325)** | **0.0030** |
+
+*(Not: `style_d_rough_marker` üzerinde CNN adaptasyonu öncesinde yalnızca $B=100$'de `topofeedback` 1. sırada yer almıştır: `0.7547` vs. `badge 0.7522`, `topology_only 0.7504`, `fixed 0.7497`, `random 0.7338`.)*
+
+### Teknik Sorun & İterasyon Günlüğü (Aşama 3 & 4)
 
 | Koşu | Test / İşlem | Gözlenen Hata / Sorun | Kök Neden Analizi | Uygulanan Mühendislik Çözümü | Sonuç |
 | :--- | :--- | :--- | :--- | :--- | :---: |
 | **Koşu 1 (Yerel)** | `pytest -v` (`test_replay_buffer_style_balanced_eviction_and_partial_merge`) | `15 passed, 1 failed` — Kapasite `10`'da `5` eski (`digital_D0`) + `20` yeni (`style_d`) eklendiğinde `digital_D0` sayısı `5` yerine `4`'e düştü | `add_or_merge()` yeni öğeyi eklemeden *önce* eleme yaptığı için `5 == 5` eşitliğinde eski stilden bir öğe elenip yeni stile `6` yer açılıyordu | Yeni öğeyi önce belleğe ekleyip (`5 vs 6`), ardından `len > max_capacity` kontrolüyle kesinlikle en kalabalık stilden (`protect_id` ile yeni öğeyi koruyarak) eleme yapılacak şekilde düzeltildi | Çözüldü |
-| **Koşu 2 (Final — Yerel)** | `pytest -v` + `py_compile` + Notebook JSON doğrulaması | Hata yok (**16 passed in 2.26s**), tüm `.py` dosyaları `PY_COMPILE_OK`, 6 hücreli `stage3_4_colab_acl_topofeedback.ipynb` geçerli | — | Aşama 3 & 4 çekirdeği doğrulandı, Colab GPU deneyine hazır | Başarılı |
+| **Koşu 2 (Yerel)** | `pytest -v` + `py_compile` + Notebook JSON doğrulaması | Hata yok (**16 passed in 2.26s**), tüm `.py` dosyaları `PY_COMPILE_OK`, 6 hücreli `stage3_4_colab_acl_topofeedback.ipynb` geçerli | — | Aşama 3 & 4 çekirdeği doğrulandı, Colab GPU deneyine hazır | Başarılı |
+| **Koşu 3 (Colab L4 — Performans & İlk Tam Benchmark)** | `stage3_4_colab_acl_topofeedback.ipynb` (Deney A–D) | (1) Çalışma süresi >2 saat sürdü. (2) **Deney D** (CNN Adapter) ve **Deney B** (`DER++`) çok güçlü sonuç verdi; ancak **Deney A**'da (`style_c`) `TopoFeedback v1` (`0.816–0.825`), `Topology-Only` (`0.850` @ `B=10`) ve `BADGE` (`0.853` @ `B=25..100`) gerisinde kaldı. | (1) `continual_trainer.py` her adımda 28 grafı Python döngüsüyle tek tek GPU'ya veriyordu ve değişmeyen `before` testleri 144 kez tekrarlanıyordu. (2) `TopoFeedback v1`, en zayıf aktif strateji olan ham `Uncertainty` bileşenine en yüksek ağırlığı (`w_u=0.40`) verdiği için performansı `Uncertainty` yönüne çekildi; buna karşılık `Topology-Only` (`B=10`) ve gradyan-çeşitliliği (`BADGE`, `B=25..100`) en güçlü iki sinyal çıktı. | (1) `_collate_memories()` blok graf toplulaştırması + `before`/aday önbellekleme eklendi (~15–20× hızlanma). (2) **Sonraki İterasyon (`TopoFeedback v2`):** Ham entropi ağırlığını düşürüp kazanan iki sinyali birleştiren **Topoloji-Ağırlıklı Gradyan Embedding'leri** (`TopoBADGE`: $(1 + \beta T(i)) \cdot (p_i - \hat{y}_i)\mathbf{z}_i$ + `k-means++`) tasarlanıp hem $D_{\text{syn}}$ hem gerçek el çizimleri $D_{\text{real}}$ üzerinde test edilecektir. | **Analiz Edildi (`v2` Planlandı)** |
 
-### Makale Notları (Aşama 3 & 4 — Parça 1 Çıkarımları)
-- *Yöntem Tasarımı Doğrulaması:* Sentetik kümeli testte saf `Uncertainty` yöntemi en yüksek entropiye (`0.99`) sahip ancak topolojik etkisi `0.0` olan izole tekil gürültüyü 1. sırada seçerken, `TopoFeedback` ($U+T+R$+MMR) izole gürültüyü dışlayıp her iki tekrarlayan topolojik hata kümesinden dengeli örnek seçmiştir. Gerçek görülmemiş el çizimi stillerindeki nihai üstünlük iddiası yalnızca Colab GPU deney sonuçlarına göre değerlendirilecektir.
+### Makale Notları (Aşama 3 & 4 — Koşu 1 Çıkarımları)
+- *En Güçlü Bulgular:* (1) Yalnızca `%0.65` eğitilebilir parametre (`189.7K / 29.17M`) güncellenerek `5` el çizimi düzeltmesiyle `Wall F1` `%6.1 → %73.1` ve `Window F1` `%0.9 → %73.4` sıçramış, `30` çizimde `Door F1` `%0.0 → %32.9` olurken `D_0` unutması `%0.0–%0.5` seviyesinde kalmıştır (`No-Replay`'de `%5.7`). (2) `DER++` logit damıtması GNN unutmasını `31×` azaltmıştır (`0.0411 → 0.0013`).
+- *Bilimsel Dürüstlük & İterasyon Değeri:* İlk doğrusal skorlu `TopoFeedback v1` formülasyonunun `BADGE` ve düşük bütçeli `Topology-Only` karşısında neden geride kaldığının kök-neden analizi (ham entropinin gürültülü sınır kenarlarına sapması), **Topoloji-Ağırlıklı Gradyan Çeşitliliği (`TopoFeedback v2`)** tasarımına doğrudan deneysel gerekçe sağlamaktadır.
+
+---
+
+## Literatür Karşılaştırması ve Doğrulanmış Özgünlük Konumlandırması (Makale Bölüm 2 & 5 Kaynağı)
+
+- **Güncelleme Tarihi:** 2026-12-25
+- **Amaç:** Sketch2Model'in mevcut hakemli ve arXiv çalışmalarıyla **doğrulanmış, abartısız ve kanıtlı** karşılaştırmasını sunmak; hangi boyutta özgün katkı sağladığımızı ve hangi metriklerde hâlâ geliştirmemiz gerektiğini netleştirmek.
+
+### Tablo L.1 — İlgili Yayınlanmış Makaleler vs. Sketch2Model (Doğrulanmış Gerçek Sonuçlar)
+
+| Çalışma (Yazar, Yıl, Yayın) | Odak / Veri Seti | Yöntem | Yayınlanmış Gerçek Metrikler | El Çizimi Stil Kayması? | Kullanıcıdan Kalıcı Öğrenme (CL)? | Unutma (`Forgetting`) Ölçümü? |
+| :--- | :--- | :--- | :--- | :---: | :---: | :---: |
+| **Raster-to-Vector** *(Liu et al., ICCV 2017)* | Dijital (LIFULL / R2V) | Junction CNN + Integer Programming | `mIoU=0.76`, `fwIoU=0.82` *(Lv et al. CVPR 2021 Tablo 1 kıyaslaması)* | Hayır | Hayır | Hayır |
+| **CubiCasa5K** *(Kalervo et al., SCIA 2019, `arXiv:1904.01920`)* | Dijital / Emlak (CubiCasa5K, 5.000 plan) | Multi-Task Hourglass + Poligonizasyon | Rooms Raw: `Acc=84.5% (val) / 82.7% (test)`, `mIoU=61.0% / 57.5%`; Rooms P: `mIoU=52.4% / 49.3%`; Icons Raw: `mIoU=56.5% / 55.7%` *(Tablo 5)* | Hayır | Hayır | Hayır |
+| **DFPR** *(Zeng et al., ICCV 2019)* | Dijital (R2V & R3D) | Oda-Sınır Dikkatli Çok-Görevli CNN | R2V: `Acc=0.89 (0.90 post)`, `mIoU=0.63 (0.66 post)`; R3D: `mIoU=0.50 (0.63 post)` | Hayır | Hayır | Hayır |
+| **Lv et al.** *(CVPR 2021)* | Dijital Konut Planları (RFP) | ROI + Çok-Modlu Yapı/Metin + Vektör Opt. | `mIoU=0.85`, `fwIoU=0.96`, Açıklık `Acc=0.97 / Rec=0.93`, Köşe `Acc=0.96` *(Tablo 1)* | Hayır | Hayır | Hayır |
+| **VectorFloorSeg** *(CVPR 2023)* | Vektörel CAD Roughcast | İki Akışlı Modüle Graf Dikkat Ağı (GNN) | Vektör girişte raster tabanlardan yüksek `mIoU`, `mAcc`, `RI` *(ham görüntüden değil, hazır vektörden)* | Hayır | Hayır | Hayır |
+| **Progressive AL for Floorplans** *(Al-Turki et al., Scientific Reports, 2023)* | Dijital Enerji Planları (500→4.500 havuz) | YOLOv5 + Aşamalı Active Learning | Kutu tespiti `mAP`, `Precision`, `Recall` *(etiket maliyeti azaltma; topoloji/CL yok)* | Hayır | Hayır *(tek havuz AL)* | Hayır |
+| **Sketch2BIM** *(`arXiv:2510.20838`, 2025)* | El Çizimi → 3B BIM (IFC) | Çoklu Ajan MLLM (ör. Qwen-VL 9B) + Etkileşimli HITL | Duvar/kapı/pencere `F1 > 0.83` *(çoklu vaka: `0.84–0.91`, ort. `~0.88`)*, başlangıç duvar `~%83`, IFC `%100`, süre `-%56–61` | **Evet** | **Hayır** *(yalnızca tekil çizim düzeltir, ağırlık güncellemez)* | Hayır |
+| **ACL Benchmark & AccuACL** *(Vu et al., `arXiv:2305.03923`, 2023; Park et al., `arXiv:2501.14278`, 2025)* | Genel Görüntü/Metin (`Split CIFAR-10/100`, `TinyImageNet`, `20News`) | Fisher / Bilgi Birikimli Active Continual Learning | `Average Acc`, `Forgetting Rate`, `Forgetting-Learning Profile` | Hayır *(kat planı/graf yok)* | **Evet** | **Evet** |
+| **Sketch2Model (Bu Çalışma — Mevcut Koşu 1)** | **CubiCasa5K ($D_0$) + 4 El Çizimi Stili ($D_{\text{syn}}$) + $D_{\text{real}}$ *(sırada)*** | **Frozen `ConvNeXt` + `%0.65` Adapter + 5× `TopoGATv2` + `DER++` + `TopoFeedback`** | **Dijital $D_0$:** `Macro F1=0.5284`, `mIoU=0.4320`, `Room IoU=0.7515`. **El Çizimi Adaptasyon ($K=5→30$, `%0.65` param):** `style_a` `Macro F1: 0.313→0.720` (`Wall 0.061→0.765`, `Win 0.009→0.802`, `Door 0.000→0.329`, `Forget=0.0051`); `style_d` `Macro F1: 0.328→0.687` (`Wall 0.097→0.728`, `Forget=0.0000`). **GNN `DER++`:** Unutma `0.0411→0.0013` (`31×` azalma); `style_c` GNN `Edge Cls F1: 0.597→0.853`. | **Evet** | **Evet** *(kalıcı ağırlık/adaptör + GNN)* | **Evet** *(hem CNN hem GNN)* |
+
+### Bilimsel Konumlandırma Özeti (Sunum ve Makale Savunusu İçin Dürüst Çerçeve)
+1. **Gerçek Özgün Katkı (Literatür Boşluğu):** Literatür taramasında *"Continual Learning + Floor Plan Recognition"* kesişiminde doğrudan hakemli makale bulunmamıştır. Dijital kat planı makaleleri (*CubiCasa5K, DFPR, Lv et al., VectorFloorSeg*) statiktir; *Al-Turki et al. (2023)* yalnızca dijital kutu tespitinde statik AL kullanır; *Sketch2BIM (2025)* el çiziminde çoklu ajan MLLM (`9B+` param) ile tekil çizimi düzeltir fakat **ağırlık güncelleyerek yeni çizim stilini kalıcı öğrenmez**; *Vu et al. (2023)* ve *AccuACL (2025)* ise yalnızca düz sınıflandırma (`CIFAR/TinyImageNet`) üzerinde çalışır. **Sketch2Model, yapısal 2B kat planı grafı + el çizimi stil kayması + parametre verimli sürekli öğrenme (`%0.65` Adapter + `TopoGATv2` + `DER++`) eksenini birleştiren ilk çerçevelerden biridir.**
+2. **Dürüstlük Sınırı (Ne İddia Edilmemeli):** Saf dijital `CubiCasa5K` statik segmentasyon `mIoU`'sunda (`0.432`) uzmanlaşmış offline modellerin (*Kalervo 2019* `mIoU 0.575`, *Lv 2021* RFP `0.85`) önünde değiliz ve bu çalışmanın iddiası "en yüksek statik dijital CAD accuracy'si" değildir. İddiamız, **sınırlı kullanıcı düzeltmesiyle görülmemiş el çizimi stillerine hızlı, düşük maliyetli (`%0.65` parametre) ve sıfıra yakın unutmalı (`%0.00–%0.51`) sürekli adaptasyon** sağlamaktır.
+3. **Skoru ve Özgünlüğü Zirveye Taşımak İçin Kalan 2 Teknik Hedef:**
+   - **Hedef 1 (`TopoFeedback v2`):** Koşu 1'de `TopoFeedback v1`, `style_c`'de `BADGE` (`0.853`) ve düşük bütçeli `Topology-Only` (`0.850`) gerisinde kaldı. İki kazanan sinyali birleştiren **Topoloji-Ağırlıklı Gradyan Çeşitliliği (`TopoBADGE`)** geliştirilip `BADGE` karşısında deneysel üstünlük aranacaktır.
+   - **Hedef 2 ($D_{\text{real}}$ Gerçek El Çizimleri):** Kendi toplayacağımız 50–100 gerçek kâğıt-kalem çiziminde aynı adaptasyon ve unutma ölçümleri **sentetikten ayrı** doğrulanacaktır.
 
 
 

@@ -115,16 +115,47 @@ def test_uncertainty_vs_topofeedback_rejects_isolated_zero_topology_outlier() ->
     dens = compute_representativeness_density(cands, top_k=6)
     assert float(dens[0]) > float(dens[outlier_idx]) + 0.3
 
-    # TopoFeedback (U+T+R with MMR diversity) should pick from BOTH recurring error clusters
+    # TopoFeedback v1 (linear U+T+R with MMR diversity) should pick from BOTH recurring error clusters
     # and NOT waste its first picks on the isolated zero-topology outlier
     tf_sel = select_queries(
         cands,
         budget=4,
         strategy="topofeedback",
-        topo_config=TopoFeedbackConfig(w_uncertainty=0.35, w_topology=0.35, w_representativeness=0.30, diversity_lambda=0.35),
+        topo_config=TopoFeedbackConfig(
+            mode="linear_v1",
+            w_uncertainty=0.35,
+            w_topology=0.35,
+            w_representativeness=0.30,
+            diversity_lambda=0.35,
+        ),
     )
     assert outlier_idx not in tf_sel
     selected_prefixes = {cands[i].element_id.split("_")[0] for i in tf_sel}
+    assert {"c0", "c1"}.issubset(selected_prefixes)
+
+
+def test_topofeedback_v2_topobadge_prioritizes_topology_and_diversity() -> None:
+    cands = _make_clustered_candidates()
+    outlier_idx = len(cands) - 1
+
+    # TopoFeedback v2 (TopoBADGE) modulates gradient embeddings with T(i) and R(i) + k-means++:
+    # first pick must come from high-topology recurring cluster (NOT zero-topology outlier),
+    # and budget=4 must cover both recurring error clusters.
+    v2_sel = select_queries(
+        cands,
+        budget=4,
+        strategy="topofeedback",
+        seed=42,
+        topo_config=TopoFeedbackConfig(
+            mode="topobadge_v2",
+            beta_topology=1.5,
+            beta_representativeness=0.5,
+            topology_grad_floor=0.15,
+        ),
+    )
+    assert len(v2_sel) == 4
+    assert v2_sel[0] != outlier_idx
+    selected_prefixes = {cands[i].element_id.split("_")[0] for i in v2_sel}
     assert {"c0", "c1"}.issubset(selected_prefixes)
 
 
