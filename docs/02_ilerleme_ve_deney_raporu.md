@@ -16,7 +16,7 @@
 | **Aşama 2:** El Çizimi Stil Kayması Benchmark'ı ($D_{\text{syn}}, D_{\text{real}}$) & GNN Topoloji Rafinasyonu | 3. Yöntem (Graf Temsili & GNN), 4. Veri Setleri | Tamamlandı *($D_{\text{syn}}$ & GNN; $D_{\text{real}}$ ayrı eklenecek)* |
 | **Aşama 3:** Kısmi Düzeltmeli Sürekli Öğrenme (Adapter/GNN + DER++ + Masked Loss) | 3. Yöntem (Continual Learning), 5. Bulgular (Unutma / Öğrenme Analizi) | Tamamlandı *(Koşu 1 — $D_{\text{syn}}$; $D_{\text{real}}$ ayrı eklenecek)* |
 | **Aşama 4:** TopoFeedback Sorgu Seçici + 6 Yöntemli Karşılaştırmalı Deneyler & Ablasyon | 3. Yöntem (TopoFeedback), 5. Karşılaştırmalı Bulgular & Bileşen Analizi | **Tamamlandı** *($D_{\text{syn}}$ v1→v2 + **Aşama 4B Gerçek `CVC-FP` 122 Plan & 3B Üretim**)* |
-| **Aşama 5:** Web 2B/3B Düzeltme Prototipi (FastAPI + Next.js + Three.js) & Kullanıcı Testi | 3. Uygulama Mimarisi, 5. Kullanılabilirlik ve Düzeltme Süresi | Bekliyor |
+| **Aşama 5:** Web 2B/3B Düzeltme Prototipi (FastAPI + Next.js + Three.js) & Kullanıcı Testi | 3. Uygulama Mimarisi, 5. Kullanılabilirlik ve Düzeltme Süresi | **Tamamlandı (Prototip & Canlı 2B/3B Web Studio Doğrulandı)** |
 | **Aşama 6:** Mobil İstemci (Flutter) & Akademik Makale Derlemesi | 6. Tartışma & Kısıtlar, 7. Sonuç ve Gelecek Çalışmalar | Bekliyor |
 
 ---
@@ -373,6 +373,31 @@
 ### Makale Notları (Aşama 4B Çıkarımları)
 - *Makalenin En Güçlü Gerçek Dünya Kanıtı:* `CubiCasa5K` → `CVC-FP` (UAB Barcelona) gerçek dış veri geçişinde yalnızca **`%0.65` parametre** ve **`30` gerçek plan** ile `Wall F1`'in `%1.7 → %86.0`'a, `mIoU`'nun `%21.5 → %60.1`'e ve `TVR`'nin `%29.6 → %81.7`'ye çıkarken `CubiCasa5K` unutmasının **`%0.71`**'de kalması (Replay olmadan **`%17.26`** — **23× fark!**) çalışmanın temel akademik iddiasını sentetikten bağımsız gerçek veride kanıtlamıştır.
 - *`TopoFeedback v2`'nin Gerçek Verideki Kazancı:* Sentetik `style_c`'de `BADGE` ile başa baş giden `TopoFeedback v2`, **gerçek `CVC-FP` planlarında `BADGE`'i 4 bütçenin tamamında `+4.5`–`+8.6` puan geçmiştir** (`B=50`: `0.7730` vs. `0.6871`, `Graph Edge F1`: `0.4863` vs. `0.4789`, `TVR`: `0.9127` vs. `0.8643`).
+
+---
+
+## Aşama 5 — Canlı 2B/3B Web Prototipi (FastAPI + Interactive 2D Editor + Three.js 3B + Canlı HITL ACL)
+
+- **Tarih:** 2026-12-26
+- **Aşama Hedefi:** Kullanıcının herhangi bir kat planı veya el çizimi görselini (`.png`/`.jpg`/`.svg`) ya da yerleşik el çizimi / gerçek `CVC-FP` örneklerini web arayüzünden yükleyip 2B `PlanGraph` + topoloji hatalarını görmesini, **`TopoFeedback v2` vs. `BADGE`** sorgu sıralamasıyla köprüleri tek tıkla onaylayıp/reddetmesini, 3B mimari modeli Three.js üzerinde gerçek zamanlı izlemesini ve her düzeltmenin kalıcı `DER++` sürekli öğrenme belleğine yansımasını sağlamak.
+
+### Yöntem ve Uygulanan Adımlar
+1. **Hafif Yerel CPU Backend (`web_app/analyzer.py`, `web_app/server.py`):**
+   - Yerel 8 GB RAM / CPU ortamında `node_modules` ve CUDA bağımlılığı oluşturmadan doğrudan **FastAPI + Uvicorn** üzerinden çalışan hafif servis kuruldu.
+   - OpenCV tabanlı ızgara bastırmalı duvar çıkarıcı (`extract_masks_from_raster`) mevcut `ai_engine` (`preprocessing`, `vectorizer`, `topology`, `candidate_builder`, `mesh3d`) modüllerine doğrudan bağlandı.
+   - `OnlineContinualEdgeModel`: 10-boyutlu aday kenar özellikleri üzerinde `DER++` tarzı çapa düzenlileştirmeli (`L2 anchor + logit distillation`) çevrimiçi sürekli öğrenme güncellemesi ve `data/hitl_memory/corrections.json` kalıcı stil-dengeli bellek tamponu eklendi.
+2. **Etkileşimli 2B CAD Editörü + Gerçek Zamanlı Three.js 3B Arayüzü (`web_app/static/`):**
+   - 3 sütunlu mühendislik arayüzü: (1) Sürükle-bırak 2B `PlanGraph` editörü (*Seç/Onayla, Duvar Çiz, Kapı/Pencere Ekle, Sil*, altlık opaklık kaydırıcısı), (2) gerçek zamanlı gölgeli **Three.js 3B** sahne (kamera ön ayarları, tel kafes, duvar yüksekliği kaydırıcısı, `.obj` dışa aktarım), (3) **Top-2 Kullanıcı Testi (`TopoFeedback v2` vs. `BADGE`)**, canlı düzeltme zamanlayıcısı (`s`), `TVR` kazanım göstergesi ve `DER++` bellek paneli.
+3. **Birim ve Entegrasyon Testleri (`tests/test_stage5_webapp.py`):**
+   - `FastAPI TestClient` ile örnek yükleme, strateji geçişi (`TopoFeedback v2 ↔ BADGE`), aday köprü kabulü + `DER++` ağırlık güncellemesi, manuel duvar çizimi, `.obj`/`.json` dışa aktarım ve ham PNG yükleme uçtan uca test edildi.
+
+### Teknik Sorun & İterasyon Günlüğü (Aşama 5)
+
+| Koşu | Test / İşlem | Gözlenen Hata / Sorun | Kök Neden Analizi | Uygulanan Mühendislik Çözümü | Sonuç |
+| :--- | :--- | :--- | :--- | :--- | :---: |
+| **Koşu 1 (Yerel)** | `pytest -v` (`tests/test_stage5_webapp.py`) | `21 passed, 2 failed` — `AttributeError: CORNER` (`JunctionKind`) ve PNG upload'da `HTTP 400` (`PlanGraph` üzerinde `style_domain` / `user_verified` alan uyumsuzluğu) | `ai_engine/schemas.py` içinde `JunctionKind`/`OpeningKind` `Enum` değil `typing.Literal` olarak, doğrulama bayrağı `verified`, stil bilgisi ise `PlanGraph.metadata` sözlüğünde tanımlıydı; ayrıca `TopologyReport` `dangling_node_ids` listesini doğrudan döndürmüyordu | Literal dizgeler (`"corner"`, `"door"`), `verified=True`, `metadata["style_domain"]` ve derece-1 düğümlerden `dangling_node_ids` hesabı düzeltildi | Çözüldü |
+| **Koşu 2 (Yerel)** | `py_compile` + tam `pytest -v` | Hata yok (**23 passed in 1.91s**), tüm aşama 1–5 testleri geçti | — | FastAPI backend, canlı 2B/3B web arayüzü ve `.obj` / çalışma JSON dışa aktarımı doğrulandı | **Başarılı** |
+
 
 
 

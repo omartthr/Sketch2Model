@@ -57,3 +57,53 @@ Mimari kat planı tanıma modelleri çoğunlukla dijital veri setleri (*CubiCasa
 
 - **Soru 3: *"`ossaili/ink_sketch_v1` sonuçlarını neden ana tabloya koymadınız?"***
   - **Dürüst Yanıt:** *"Görsel incelemede bu açık veri setindeki çizimlerin bir kısmının kuşbakışı kat planı değil, dış cephe mimari kroki olduğunu ve SVG ground-truth içermediğini tespit ettik. Bilimsel doğruluğu korumak için nicel gerçek dünya metriklerini tamamen gerçek kuşbakışı kat planı ve SVG içeren **`CVC-FP` (122 plan)** üzerinden raporladık; `ink_sketch_v1`'i yalnızca kareli defter mürekkep dayanıklılığı nitel testi olarak ayrı tuttuk."*
+
+---
+
+## 5. Doğrulanmış Referans Makaleler ve İndirme Linkleri
+
+### A. Özgün Katkımızı ve Farkımızı Kanıtladığımız Doğrudan Rakip Makaleler
+1. **BADGE (Ash et al., ICLR 2020)** — *Deep Batch Active Learning by Diverse, Uncertain Gradient Lower Bounds*
+   - PDF: https://arxiv.org/pdf/1906.03671.pdf
+   - *Sunumda ne diyeceksin:* "Literatürün en güçlü aktif öğrenme algoritması. Gerçek `CVC-FP` verisinde bizim önerdiğimiz **`TopoFeedback v2`**, `BADGE`'i dört bütçenin tamamında (`B=10, 25, 50, 100`) **`+4.5` ile `+8.6` puan** geçti."
+2. **Sketch2BIM (2025, `arXiv:2510.20838`)** — *A Multi-Agent Human-AI Collaborative Pipeline to Convert Hand-Drawn Floor Plans to 3D BIM*
+   - PDF: https://arxiv.org/pdf/2510.20838
+   - *Sunumda ne diyeceksin:* "El çiziminden 3B'ye en yakın güncel çalışma; ama `9B+` parametreli devasa MLLM ajanları kullanıp yalnızca o anki tek çizimi düzeltiyor, **ağırlık güncelleyip yeni stili kalıcı öğrenmiyor**. Biz sadece `%0.65` (`189.7K`) parametre güncelleyerek yeni stili kalıcı öğreniyoruz ve eskiyi unutmuyoruz."
+3. **Al-Turki et al. (Nature Scientific Reports, 2023)** — *The power of progressive active learning in floorplan images for energy assessment*
+   - Açık Erişim Makale & PDF: https://www.nature.com/articles/s41598-023-42276-x (DOI: https://doi.org/10.1038/s41598-023-42276-x)
+   - *Sunumda ne diyeceksin:* "Kat planında Active Learning kullanan tek doğrudan çalışma; ama sadece dijital planda YOLOv5 kutu tespiti yapıyor. Topoloji grafı, el çizimi alan kayması, sürekli öğrenme ve unutma ölçümü yok."
+4. **Vu et al. (2023, `arXiv:2305.03923`)** — *Active Continual Learning: On Balancing Knowledge Retention and Learnability*
+   - PDF: https://arxiv.org/pdf/2305.03923
+   - *Sunumda ne diyeceksin:* "Active Continual Learning'i tanımlayan referans benchmark; ancak sadece düz sınıflandırma (`CIFAR`/`20News`) üzerinde. Yapısal 2B kat planı grafına ve mimari topolojiye ilk taşıyanlardan biriyiz."
+5. **AccuACL (Park et al., 2025, `arXiv:2501.14278`)** — *Active Learning for Continual Learning: Keeping the Past Alive in the Present*
+   - PDF: https://arxiv.org/pdf/2501.14278
+   - *Sunumda ne diyeceksin:* "En güncel ACL çalışması, Fisher tabanlı seçim yapıyor; yine yalnızca düz görüntü sınıflandırmasında (`CIFAR/TinyImageNet`) test edilmiş, mimari graf/segmentasyon yok."
+
+### B. İlk Başta Referans Aldığımız Temel Veri Seti ve Kat Planı Makaleleri
+6. **CubiCasa5K (Kalervo et al., SCIA 2019)** — *CubiCasa5K: A Dataset and an Improved Multi-Task Model for Floorplan Image Analysis*
+   - PDF: https://arxiv.org/pdf/1904.01920
+   - *Rolü:* Ana dijital ön eğitim veri setimiz ($D_0$, 4.200/400) ve çok-görevli segmentasyon çıkış noktamız.
+7. **CVC-FP (de las Heras et al., IJDAR 2015)** — *CVC-FP and SGT: a new database for structural floor plan analysis and its groundtruthing tool*
+   - Makale (Springer DOI): https://doi.org/10.1007/s10032-014-0236-5 | Veri Seti Sayfası: https://dag.cvc.uab.es/dataset/cvc-fp-database-for-structural-floor-plan-analysis/
+   - *Rolü:* Gerçek dünya dış veri benchmark'ımız (122 taranmış/çizilmiş gerçek plan, 4+ gerçek stil).
+8. **Raster-to-Vector (Liu et al., ICCV 2017)** — *Raster-to-Vector: Revisiting Floorplan Transformation*
+   - PDF: https://openaccess.thecvf.com/content_ICCV_2017/papers/Liu_Raster-To-Vector_Revisiting_ICCV_2017_paper.pdf
+   - *Rolü:* Köşe/kavşak (*junction*) tespiti + vektörel 2B/3B dönüşüm fikrinin temel klasiği (statik dijital).
+9. **DFPR (Zeng et al., ICCV 2019)** — *Deep Floor Plan Recognition Using a Multi-Task Network with Room-Boundary-Guided Attention*
+   - PDF: https://openaccess.thecvf.com/content_ICCV_2019/papers/Zeng_Deep_Floor_Plan_Recognition_Using_A_Multi-Task_Network_With_ICCV_2019_paper.pdf (arXiv: https://arxiv.org/abs/1908.11025)
+   - *Rolü:* Oda + duvar sınırını birlikte öğrenen çok-görevli mimari referansı (statik dijital).
+10. **Lv et al. (CVPR 2021)** — *Residential Floor Plan Recognition and Reconstruction*
+    - CVF Sayfası & PDF: https://openaccess.thecvf.com/content/CVPR2021/html/Lv_Residential_Floor_Plan_Recognition_and_Reconstruction_CVPR_2021.html
+    - *Rolü:* 2B plandan 3B rekonstrüksiyonun yüksek doğruluklu statik dijital referansı (el çizimi / CL yok).
+11. **VectorFloorSeg (Yang et al., CVPR 2023)** — *VectorFloorSeg: Two-Stream Graph Attention Network for Vectorized Roughcast Floorplan Segmentation*
+    - PDF: https://openaccess.thecvf.com/content/CVPR2023/papers/Yang_VectorFloorSeg_Two-Stream_Graph_Attention_Network_for_Vectorized_Roughcast_Floorplan_Segmentation_CVPR_2023_paper.pdf
+    - *Rolü:* Kat planında Graph Attention (GNN) kullanımının güçlü referansı; ancak hazır vektör CAD ister, ham el çiziminden öğrenmez.
+
+### C. Kendi ML Mimarimizi Kurarken Referans Aldığımız 3 Çekirdek Yöntem Makalesi
+12. **ConvNeXt (Liu et al., CVPR 2022)** — *A ConvNet for the 2020s* (`LayerNorm`'lu BatchNorm'suz görsel omurgamız)
+    - PDF: https://arxiv.org/pdf/2201.03545.pdf
+13. **GATv2 (Brody et al., ICLR 2022)** — *How Attentive are Graph Attention Networks?* (5 üyeli saf PyTorch `TopoGATv2` topoloji ağımız)
+    - PDF: https://arxiv.org/pdf/2105.14491
+14. **DER++ (Buzzega et al., NeurIPS 2020)** — *Dark Experience for General Continual Learning: a Strong, Simple Baseline* (GNN unutmasını `31×` azaltan logit damıtmalı replay mekanizmamız)
+    - PDF: https://arxiv.org/pdf/2004.07211
+

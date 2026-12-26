@@ -11,6 +11,9 @@ __pycache__/
 checkpoints/
 data/raw/
 data/cubicasa5k/
+data/hitl_memory/
+makaleler/
+paper/
 outputs/
 *.pt
 *.pth

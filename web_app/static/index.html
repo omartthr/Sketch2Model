@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sketch2Model — 2B/3B Kat Planı & Active Continual Learning Studio</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <!-- Top Precision Navigation Bar -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-mark">S2M</div>
+      <div>
+        <div class="brand-title">Sketch2Model Studio</div>
+        <div class="brand-sub">2D Topology Editor · Real-Time 3D Extrusion · Active Continual Learning</div>
+      </div>
+    </div>
+
+    <div class="topbar-controls">
+      <div class="control-group">
+        <label class="file-btn" for="fileInput">
+          <span>Çizim / Pafta Yükle</span>
+          <input id="fileInput" type="file" accept=".png,.jpg,.jpeg,.webp,.svg" hidden />
+        </label>
+        <div class="mini-slider" title="Çizgi algılama hassasiyeti">
+          <span>Hassasiyet</span>
+          <input id="sensitivitySlider" type="range" min="0.5" max="1.8" step="0.1" value="1.0" />
+          <span id="sensitivityVal">1.0</span>
+        </div>
+      </div>
+
+      <div class="control-group">
+        <select id="sampleSelect" class="select-input" aria-label="Hazır örnek plan seç"></select>
+        <button id="loadSampleBtn" class="btn btn-primary">Örneği Yükle</button>
+      </div>
+
+      <div class="control-group">
+        <button id="exportObjBtn" class="btn btn-outline" disabled>3B .OBJ İndir</button>
+        <button id="exportJsonBtn" class="btn btn-outline" disabled>Çalışma JSON</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main 3-Column Engineering Workspace -->
+  <main class="workspace">
+    <!-- Column 1: Interactive 2D Architectural Canvas -->
+    <section class="panel panel-2d">
+      <div class="panel-header">
+        <div>
+          <span class="panel-title">2B PlanGraph Editörü</span>
+          <span id="planTitleBadge" class="badge badge-slate">Plan bekleniyor</span>
+        </div>
+        <div class="toolbar-2d">
+          <button class="tool-btn active" data-tool="select" title="Önerilen köprüye tıkla">Seç / Onayla</button>
+          <button class="tool-btn" data-tool="wall" title="Sürükleyerek duvar çiz">Duvar Çiz</button>
+          <button class="tool-btn" data-tool="door" title="Duvara kapı ekle">Kapı</button>
+          <button class="tool-btn" data-tool="window" title="Duvara pencere ekle">Pencere</button>
+          <button class="tool-btn tool-danger" data-tool="delete" title="Duvar veya açıklık sil">Sil</button>
+        </div>
+      </div>
+
+      <div class="canvas-stage" id="dropZone">
+        <canvas id="canvas2d" width="512" height="512"></canvas>
+        <div id="emptyOverlay" class="empty-overlay">
+          <div class="empty-box">
+            <h3>Kat Planı veya El Çizimi Yükle</h3>
+            <p>Bir <strong>PNG / JPG / SVG</strong> dosyası sürükleyip bırak veya üstten hazır <strong>El Çizimi / Gerçek CVC-FP</strong> örneklerinden birini aç.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel-footer">
+        <div class="legend-inline">
+          <span><i class="dot dot-wall"></i>Duvar</span>
+          <span><i class="dot dot-verified"></i>Onaylı</span>
+          <span><i class="dot dot-bridge"></i>TopoFeedback Adayı</span>
+          <span><i class="dot dot-dangling"></i>Açık Uç (Hata)</span>
+          <span><i class="dot dot-door"></i>Kapı</span>
+          <span><i class="dot dot-window"></i>Pencere</span>
+        </div>
+        <div class="mini-slider">
+          <span>Altlık Opaklık</span>
+          <input id="opacitySlider" type="range" min="0" max="1" step="0.05" value="0.65" />
+        </div>
+      </div>
+    </section>
+
+    <!-- Column 2: Real-Time Three.js 3D Viewport -->
+    <section class="panel panel-3d">
+      <div class="panel-header">
+        <div>
+          <span class="panel-title">Canlı 3B Mimari Model (Three.js)</span>
+          <span id="meshBadge" class="badge badge-dark">0 yüzey</span>
+        </div>
+        <div class="toolbar-3d">
+          <button class="cam-btn" data-cam="iso">İzometrik</button>
+          <button class="cam-btn" data-cam="top">Kuşbakışı</button>
+          <button class="cam-btn" data-cam="front">Cephe</button>
+          <button id="wireframeBtn" class="cam-btn">Tel Kafes</button>
+        </div>
+      </div>
+
+      <div id="viewport3d" class="viewport-3d"></div>
+
+      <div class="panel-footer">
+        <span class="hint-text">Sol tık: Döndür · Sağ tık: Kaydır · Tekerlek: Yakınlaştır</span>
+        <div class="mini-slider">
+          <span>Duvar Yüksekliği</span>
+          <input id="heightSlider" type="range" min="2.0" max="4.2" step="0.1" value="2.8" />
+          <span id="heightVal">2.8m</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Column 3: Active Continual Learning & User Study Inspector -->
+    <aside class="panel panel-inspector">
+      <div class="panel-header">
+        <span class="panel-title">Active Continual Learning</span>
+        <span id="timerBadge" class="badge badge-amber">0.0s</span>
+      </div>
+
+      <div class="inspector-scroll">
+        <!-- Strategy Selector (Top-2 Real User Study) -->
+        <div class="card">
+          <div class="card-label">Aktif Sorgu Stratejisi (Top-2 Kullanıcı Testi)</div>
+          <div class="strategy-toggle">
+            <button class="strat-btn active" data-strategy="topofeedback_v2">TopoFeedback v2</button>
+            <button class="strat-btn" data-strategy="badge">BADGE (ICLR'20)</button>
+          </div>
+          <p class="card-note" id="strategyHint">
+            Topoloji ihlal etkisi T(i) + temsiliyet R(i) ağırlıklı gradyan çeşitliliği ile kritik duvar boşluklarını öne alır.
+          </p>
+        </div>
+
+        <!-- Topology & Reconstruction Metrics -->
+        <div class="card">
+          <div class="card-label">Topoloji ve Yapı Metrikleri</div>
+          <div class="metric-grid">
+            <div class="metric-box">
+              <div class="metric-name">TVR (Geçerlilik)</div>
+              <div class="metric-val" id="metricTvr">—</div>
+              <div class="metric-sub" id="metricTvrGain">Başlangıç: —</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-name">Kapalı Oda</div>
+              <div class="metric-val" id="metricRooms">0</div>
+              <div class="metric-sub" id="metricWalls">0 duvar</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-name">Açık Uç Hatası</div>
+              <div class="metric-val" id="metricDangling">0</div>
+              <div class="metric-sub" id="metricOpenings">0 kapı/pencere</div>
+            </div>
+            <div class="metric-box">
+              <div class="metric-name">CL Bellek (DER++)</div>
+              <div class="metric-val" id="metricMemory">0</div>
+              <div class="metric-sub" id="metricDrift">Drift L2: 0.000</div>
+            </div>
+          </div>
+          <div class="memory-actions">
+            <button id="resetMemoryBtn" class="btn btn-xs btn-outline">CL Belleğini Sıfırla</button>
+          </div>
+        </div>
+
+        <!-- Ranked Active Candidate Queries -->
+        <div class="card card-grow">
+          <div class="card-header-row">
+            <span class="card-label">Öncelikli Düzeltme Önerileri</span>
+            <span id="candCountBadge" class="badge badge-slate">0 aday</span>
+          </div>
+          <div id="candidateList" class="candidate-list">
+            <div class="empty-list">Öneri görmek için bir plan yükleyin.</div>
+          </div>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <div id="toast" class="toast" hidden></div>
+  <script type="module" src="/static/app.js"></script>
+</body>
+</html>
